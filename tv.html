@@ -50,6 +50,7 @@ h2{font-size:1.7rem;margin-bottom:.5rem}
 .emoji{font-size:9rem;line-height:1.1}
 .zone{flex:1;min-height:0;margin-top:2vh;text-align:center}
 .toile{height:100%;width:auto;max-width:100%;border-radius:1rem;background:#fff;display:inline-block}
+.langue{display:inline-block;padding:.2rem .9rem;border-radius:2rem;color:#fff;font-weight:700;font-size:1.4rem;background:#0b6fc2}.langue.tn{background:var(--harissa)}
 .indice{font-size:2.6rem;font-weight:800;letter-spacing:.22em;white-space:pre-wrap;word-wrap:break-word;line-height:1.25}
 .essai{font-size:1.5rem;padding:.25rem 0}.essai.oui{color:var(--vert);font-weight:700}
 </style>
@@ -59,6 +60,7 @@ h2{font-size:1.7rem;margin-bottom:.5rem}
 <script src="/toile.js"></script>
 <script>
 var toile = Toile();
+var LANGUE = { fr: 'Mot en français', tn: 'Mot en tunisien' };
 var EQ = ['Jasmin', 'Harissa', 'Olivier', 'Makroud', 'Corail', 'Zellige'];
 var app = document.getElementById('app'), etat = null, flux = null, code = null, qr = '', finLocale = 0;
 function h(t) { return String(t).replace(/ (?=[?!:;»])/g, '\u00a0').replace(/« /g, '«\u00a0').replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
@@ -137,12 +139,12 @@ var ecrans = {
   },
   intro: function () {
     var m = etat.manche;
-    return '<div class="gauche"><div class="centre"><div class="emoji">' + m.emoji + '</div><p class="sous">Manche ' + m.no + ' sur ' + m.total + '</p><h1>' + h(m.nom) + '</h1><p class="sous">' + (m.type === 'dessin' ? 'Chacun dessine à son tour sur son téléphone. Les autres tapent ce qu’ils voient.' : m.type === 'quiz' ? 'Plus vous répondez vite, plus ça rapporte.' : 'Répondez pour vous, puis devinez le choix de votre moitié.') + '</p></div></div><div class="droite">' + carteQr('Scannez pour jouer') + '</div>';
+    return '<div class="gauche"><div class="centre"><div class="emoji">' + m.emoji + '</div><p class="sous">Manche ' + m.no + ' sur ' + m.total + '</p><h1>' + h(m.nom) + '</h1><p class="sous">' + (m.type === 'dessin' ? 'Chacun dessine à son tour sur son téléphone. Une lettre trouvée : 100 points. Le mot entier : 1 000 points ou plus !' : m.type === 'quiz' ? 'Plus vous répondez vite, plus ça rapporte.' : 'Répondez pour vous, puis devinez le choix de votre moitié.') + '</p></div></div><div class="droite">' + carteQr('Scannez pour jouer') + '</div>';
   },
   question: function () {
     var q = etat.question, m = etat.manche;
     if (m.type === 'dessin') return '<div class="gauche">' + haut() + '<div class="barre"><i id="barre"></i></div><div class="zone" id="toile"></div></div><div class="droite">' + carteQr('Scannez pour répondre') +
-      '<div class="carte"><h2>' + nomDe(etat.dessinateur) + ' dessine</h2><div class="indice">' + h(etat.indice) + '</div>' + etat.essais.slice(-4).map(function (e) { return '<div class="essai ' + (e.trouve ? 'oui' : '') + '">' + nomDe(e.id) + (e.trouve ? ' a trouvé !' : ' : ' + h(e.texte)) + '</div>'; }).join('') + '</div></div>';
+      '<div class="carte"><h2>' + nomDe(etat.dessinateur) + ' dessine</h2><div class="langue ' + etat.langue + '">' + LANGUE[etat.langue] + '</div><div class="indice">' + h(etat.indice) + '</div>' + etat.essais.slice(-4).map(function (e) { return '<div class="essai ' + (e.bon ? 'oui' : '') + '">' + nomDe(e.id) + (e.lettre ? ' : lettre ' + e.lettre + (e.bon ? ' ✓ +100' : ' ✗') : ' : ' + h(e.texte)) + '</div>'; }).join('') + '</div></div>';
     var concernes = etat.joueurs.filter(function (j) { return m.type === 'quiz' || etat.joueurs.some(function (x) { return x !== j && x.equipe === j.equipe; }); });
     return '<div class="gauche">' + haut() + '<div class="barre"><i id="barre"></i></div><div class="carte question"><span>' + h(q.texte) + '</span></div><div class="options">' + q.options.map(function (o) { return '<div class="op">' + h(o) + '</div>'; }).join('') + '</div></div>' +
       '<div class="droite">' + carteQr('Scannez pour répondre') + '<div class="carte"><h2>Ont répondu</h2><div class="noms">' + concernes.map(function (j) { return '<span class="nom ' + (j.fini ? 'fait' : '') + '">' + (j.fini ? '✓ ' : '') + h(j.nom) + '</span>'; }).join('') + '</div></div></div>';
@@ -151,7 +153,7 @@ var ecrans = {
     var q = etat.question, m = etat.manche, c;
     if (m.type === 'dessin') {
       var ok = etat.reponses.filter(function (r) { return r.trouve; }).map(function (r) { return nomDe(r.id); });
-      return '<div class="gauche">' + haut() + '<h1 style="font-size:4.6rem">' + h(etat.mot) + '</h1><p class="info">' + (ok.length ? 'Trouvé par ' + ok.join(', ') + '.' : 'Personne n’a trouvé !') + ' Dessin de ' + nomDe(etat.dessinateur) + '.</p><div class="zone" id="toile"></div></div><div class="droite">' + tableau('Classement') + '</div>';
+      return '<div class="gauche">' + haut() + '<h1 style="font-size:4.6rem">' + h(etat.mot) + (etat.sens ? ' <span style="font-size:2.4rem;font-weight:600">' + h(etat.ar) + ', ' + h(etat.sens) + '</span>' : '') + '</h1><p class="info">' + (ok.length ? ok[0] + ' a trouvé le mot !' : 'Personne n’a trouvé !') + ' Dessin de ' + nomDe(etat.dessinateur) + '.</p><div class="zone" id="toile"></div></div><div class="droite">' + tableau('Classement') + '</div>';
     }
     function nom(id) { return h(etat.joueurs.filter(function (j) { return j.id === id; })[0].nom); }
     if (m.type === 'quiz') {

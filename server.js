@@ -4,12 +4,12 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const qrcode = require('qrcode-generator');
-const { THEMES, COUPLE, MOTS } = require('./questions.js');
+const { THEMES, COUPLE, MOTS, MOTS_TN } = require('./questions.js');
 
 const PORT = process.env.PORT || 3000;
 const T_QUIZ = Number(process.env.TEMPS_QUIZ || 20) * 1000;
 const T_COUPLE = Number(process.env.TEMPS_COUPLE || 45) * 1000;
-const T_DESSIN = Number(process.env.TEMPS_DESSIN || 80) * 1000;
+const T_DESSIN = Number(process.env.TEMPS_DESSIN || 90) * 1000;
 const NB_EQUIPES = 6;
 const PAGE = fs.readFileSync(path.join(__dirname, 'index.html'));
 const TOILE = fs.readFileSync(path.join(__dirname, 'toile.js'));
@@ -72,6 +72,17 @@ function tirer(s, cle, liste, nb) {
   return choix.map(i => liste[i]);
 }
 
+// Un mot français et un mot tunisien en alternance.
+function motADessiner(s, langue) {
+  if (langue === 'tn') { const [mot, sens, ar, ...autres] = tirer(s, 'motsTn', MOTS_TN, 1)[0]; return { langue, mot, sens, ar, ok: [mot, ...autres] }; }
+  const ok = tirer(s, 'motsFr', MOTS, 1)[0];
+  return { langue: 'fr', mot: ok[0], ok };
+}
+function motsADessiner(s, nb) {
+  const d = crypto.randomInt(2);
+  return Array.from({ length: nb }, (_, i) => motADessiner(s, (i + d) % 2 ? 'tn' : 'fr'));
+}
+
 const partenaire = (s, j) => s.joueurs.find(x => x.equipe === j.equipe && x !== j);
 const coupleComplet = s => s.joueurs.some(j => partenaire(s, j));
 
@@ -83,7 +94,7 @@ function demarrer(s) {
   }
   if (r.dessin && s.joueurs.length > 1) {
     // Un tour par joueur : chacun dessine une fois.
-    s.manches.push({ type: 'dessin', nom: 'Dessiner, c’est gagner', emoji: '🎨', questions: tirer(s, 'dessin', MOTS, Math.min(12, s.joueurs.length)) });
+    s.manches.push({ type: 'dessin', nom: 'Dessiner, c’est gagner', emoji: '🎨', questions: motsADessiner(s, Math.min(12, s.joueurs.length)) });
   }
   if (!s.manches.length) throw erreur(r.couple ? 'La manche couple demande au moins un couple complet.' : 'Choisissez au moins un thème.');
   s.joueurs.forEach(j => { j.points = 0; j.gain = 0; j.rep = null; j.dessins = 0; });
@@ -99,7 +110,8 @@ function poser(s) {
     s.question = { texte: brut[0], options, bonne: options.indexOf(brut[1]), info: brut[5] || '' };
   } else if (manche.type === 'dessin') {
     choisirDessinateur(s);
-    s.question = { texte: '', options: [], mot: brut[0], ok: brut, change: false };
+    s.question = { texte: '', options: [], ...brut, change: false };
+    s.lettres = {};
     s.essais = [];
     s.dessin = [];
     envoyer(s, 'dessin', []);
@@ -144,18 +156,29 @@ function distance(a, b) {
   }
   return l[b.length];
 }
+// Écriture phonétique : 7amma = hamma, 9ahwa = kahwa, ou = w, lettres doublées ignorées...
+const phonetique = t => net(String(t).toLowerCase().replace(/3/g, 'a').replace(/7/g, 'h').replace(/9/g, 'k').replace(/5/g, 'kh').replace(/8/g, 'gh').replace(/2/g, ''))
+  .replace(/ (el|il) /g, ' ').replace(/ou|oo|w|o/g, 'u').replace(/q|c(?!h)/g, 'k').replace(/dj/g, 'j').replace(/[eiy]+/g, 'i').replace(/([a-z])\1+/g, '$1');
+const arabe = t => String(t).replace(/[^\u0621-\u064A]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/^ال/, '');
+
 // Tolère les accents, les articles et les petites fautes de frappe.
-function juger(essai, acceptes) {
-  const e = net(essai);
+function juger(essai, q) {
+  const tn = q.langue === 'tn', forme = tn ? phonetique : net, e = forme(essai);
+  if (tn && arabe(essai) && arabe(essai) === arabe(q.ar)) return 'oui';
+  if (!e.trim()) return 'non';
   let presque = false;
-  for (const mot of acceptes) {
-    const m = net(mot), n = m.trim().length, d = distance(e.trim(), m.trim());
+  for (const mot of q.ok) {
+    const m = forme(mot), n = m.trim().length, d = distance(e.trim(), m.trim());
     const marge = n >= 9 ? 2 : n >= 5 ? 1 : 0;
     if (e.includes(m) || d <= marge) return 'oui';
-    if (n >= 5 && d <= marge + 1) presque = true;
+    if (n >= 4 && d <= marge + 1) presque = true;
   }
+  if (tn && distance(net(essai).trim(), net(q.sens).trim()) <= (q.sens.length >= 5 ? 1 : 0)) return 'traduire';
   return presque ? 'presque' : 'non';
 }
+
+const lettre = c => c.toLowerCase().replace(/œ/g, 'oe').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+const indice = s => Array.from(s.question.mot).map(c => !/[\p{L}\d]/u.test(c) || s.lettres[lettre(c)] ? c : '_').join('');
 
 function concerne(s, j) {
   const t = s.manches[s.m].type;
@@ -177,12 +200,11 @@ function corriger(s) {
   clearTimeout(s.timer);
   const quiz = s.manches[s.m].type === 'quiz';
   const dessin = s.manches[s.m].type === 'dessin';
-  const devineurs = s.joueurs.filter(j => j.id !== s.dessinateur);
   for (const j of s.joueurs) {
     j.gain = 0;
     if (dessin) {
-      if (j.id === s.dessinateur) j.gain = devineurs.length ? Math.round(100 * devineurs.filter(x => x.rep && x.rep.trouve).length / devineurs.length) * 10 : 0;
-      else if (j.rep && j.rep.trouve) j.gain = 500 + Math.round(50 * Math.max(0, j.rep.reste) / s.duree) * 10;
+      if (j.id === s.dessinateur) j.gain = s.joueurs.some(x => x.rep && x.rep.trouve) ? 500 : 0;
+      else if (j.rep) j.gain = (j.rep.lettres || 0) * 100 + (j.rep.trouve ? 1000 + Math.round(50 * Math.max(0, j.rep.reste) / s.duree) * 10 : 0);
     } else if (quiz) {
       if (j.rep && j.rep.choix === s.question.bonne) j.gain = 500 + Math.round(50 * Math.max(0, j.rep.reste) / s.duree) * 10;
     } else {
@@ -257,8 +279,10 @@ function action(s, j, a) {
       if (s.phase !== 'question' || a.numero !== s.numero || s.manches[s.m].type !== 'dessin' || j.id !== s.dessinateur) return 'silence';
       if (a.type === 'autremot') {
         if (s.question.change) return 'silence';
-        const mot = tirer(s, 'dessin', MOTS, 1)[0];
-        Object.assign(s.question, { mot: mot[0], ok: mot, change: true });
+        const { langue } = s.question;
+        s.question = { texte: '', options: [], ...motADessiner(s, langue === 'tn' ? 'fr' : 'tn'), change: true };
+        s.lettres = {};
+        s.essais = [];
         s.dessin = [];
         envoyer(s, 'dessin', []);
         return;
@@ -281,11 +305,24 @@ function action(s, j, a) {
       if (s.phase !== 'question' || a.numero !== s.numero || s.manches[s.m].type !== 'dessin' || j.id === s.dessinateur || (j.rep && j.rep.trouve)) return;
       const texte = String(a.texte || '').trim().slice(0, 40);
       if (!texte) return;
-      const r = juger(texte, s.question.ok);
-      if (r === 'oui') { j.rep = { trouve: true, reste: s.fin - Date.now() }; s.essais.push({ id: j.id, trouve: true }); }
-      else if (r === 'non') s.essais.push({ id: j.id, texte });
-      s.essais = s.essais.slice(-6);
-      verifierFin(s);
+      const gagne = () => { j.rep.trouve = true; j.rep.reste = s.fin - Date.now(); corriger(s); return 'oui'; };
+      j.rep = j.rep || { lettres: 0, attente: 0 };
+      const L = lettre(texte);
+      if (/^[A-Z]$/.test(L)) {
+        // Une petite pause entre deux lettres, sinon il suffirait de toutes les essayer.
+        if (Date.now() < j.rep.attente) return 'attendre';
+        if (L in s.lettres) return 'dejavu';
+        const bon = Array.from(s.question.mot).some(c => lettre(c) === L);
+        s.lettres[L] = bon;
+        j.rep.attente = Date.now() + (bon ? 2000 : 5000);
+        if (bon) j.rep.lettres++;
+        s.essais = [...s.essais, { id: j.id, lettre: L, bon }].slice(-6);
+        if (!indice(s).includes('_')) return gagne();
+        return bon ? 'lettre' : 'rate';
+      }
+      const r = juger(texte, s.question);
+      if (r === 'oui') return gagne();
+      if (r === 'non') s.essais = [...s.essais, { id: j.id, texte }].slice(-6);
       return r;
     }
     case 'repondre': {
@@ -325,8 +362,10 @@ function vue(s, j) {
   if (manche && manche.type === 'dessin' && (s.phase === 'question' || s.phase === 'reponse')) {
     v.dessinateur = s.dessinateur;
     v.essais = s.essais;
-    v.indice = s.question.mot.replace(/[\p{L}\d]/gu, '_');
-    if (s.phase === 'reponse' || (j.id && j.id === s.dessinateur)) { v.mot = s.question.mot; v.change = s.question.change; }
+    v.langue = s.question.langue;
+    v.lettres = s.lettres;
+    v.indice = s.phase === 'reponse' ? s.question.mot : indice(s);
+    if (s.phase === 'reponse' || (j.id && j.id === s.dessinateur)) { v.mot = s.question.mot; v.sens = s.question.sens || ''; v.ar = s.question.ar || ''; v.change = s.question.change; }
   }
   if (s.phase === 'question' || s.phase === 'reponse') {
     v.numero = s.numero;
