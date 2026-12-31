@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>La Soirée Quiz, écran télé</title>
+<style>
+/* Écrit simplement exprès : les navigateurs des télés Samsung sont souvent anciens. */
+:root{--bleu:#0b4f8a;--nuit:#07355f;--chaux:#fbfaf6;--encre:#12283d;--gris:#5b6b7a;--trait:#d5dde4;--harissa:#c8341f;--vert:#22773f;--or:#f2b632;
+--e0:#b98500;--e1:#c8341f;--e2:#5d7a1f;--e3:#96562a;--e4:#d2527a;--e5:#127f8c}
+*{box-sizing:border-box;margin:0}
+html{font-size:calc(.55vw + .8vh)}
+body{height:100vh;overflow:hidden;background:var(--bleu);color:var(--encre);font-family:"Avenir Next","Segoe UI",Roboto,Arial,sans-serif;font-size:1.5rem;line-height:1.3;cursor:none}
+#app{height:100vh;padding:3vh 3vw;display:flex}
+.gauche{flex:1;min-width:0;display:flex;flex-direction:column;margin-right:2.5vw}
+.droite{width:25vw;display:flex;flex-direction:column}
+.haut{display:flex;justify-content:space-between;align-items:center;color:#fff;font-weight:700;font-size:1.8rem;height:5.4rem}
+.chrono{font-size:4.6rem;line-height:1;font-weight:800;font-variant-numeric:tabular-nums}
+.chrono.vite{color:var(--or)}
+.barre{height:1rem;background:var(--nuit);border-radius:1rem;overflow:hidden;margin-top:1vh}
+.barre i{display:block;height:100%;background:var(--or)}
+.carte{background:var(--chaux);border-radius:1rem;padding:1.4rem 1.6rem}
+.carte+.carte{margin-top:2vh}
+.question{margin-top:2.4vh;flex:1;display:flex;align-items:center;font-size:3.5rem;line-height:1.18;font-weight:700;padding:1.5rem 2.6rem}
+.options{display:flex;flex-wrap:wrap;justify-content:space-between}
+.op{width:49%;margin-top:2vh;min-height:15vh;padding:1rem 1.8rem;background:var(--chaux);border-radius:1rem;display:flex;flex-direction:column;justify-content:center;font-size:2.4rem;line-height:1.15;font-weight:700}
+.op small{font-size:1.4rem;font-weight:500;margin-top:.4rem}
+.op.ok{background:var(--vert);color:#fff}.op.passe{opacity:.55}
+.info{color:#fff;font-size:1.7rem;margin-top:2vh;min-height:2.3rem}
+.qr{text-align:center}
+.qr svg{display:block;width:100%;height:auto}
+.qr b{display:block;font-size:1.9rem;margin-bottom:.6rem}
+.code{font-size:2.6rem;font-weight:800;letter-spacing:.14em}
+h1{font-size:6rem;line-height:1;letter-spacing:-.02em;color:#fff}
+h2{font-size:1.7rem;margin-bottom:.5rem}
+.rang{display:flex;align-items:center;padding:.5rem 0;border-top:1px solid var(--trait);line-height:1.15}
+.rang .n{width:2.4rem;font-weight:800;font-size:1.8rem}.rang .t{flex:1;min-width:0}.rang .t span{display:block;font-size:1.15rem;color:var(--gris)}
+.rang .p{text-align:right;font-weight:800;font-size:1.7rem}.rang .p small{display:block;font-size:1.15rem;color:var(--vert)}
+.noms{display:flex;flex-wrap:wrap}
+.nom{padding:.3rem .9rem;margin:.3rem .5rem .2rem 0;border-radius:2rem;background:#e6ebef;font-weight:600;font-size:1.35rem}
+.nom.fait{background:var(--vert);color:#fff}
+.centre{flex:1;display:flex;flex-direction:column;justify-content:center}
+.sous{color:#fff;font-size:2.2rem;margin-top:2vh}
+.couples{display:flex;flex-wrap:wrap;margin-top:4vh}
+.couple{width:31%;margin:0 2% 2vh 0;padding:1rem 1.3rem;background:var(--chaux);border-radius:1rem;border-left:.8rem solid}
+.couple b{display:block;font-size:1.8rem}.couple.vide{opacity:.4}
+.duo{width:49%;margin-top:1.6vh;padding:.9rem 1.4rem;background:var(--chaux);border-radius:1rem;border-left:.8rem solid;font-size:1.45rem;line-height:1.25}
+.duo p{margin-top:.4rem}.gris{color:var(--gris)}
+.salonqr{width:36vw;align-self:center}
+.emoji{font-size:9rem;line-height:1.1}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+var EQ = ['Jasmin', 'Harissa', 'Olivier', 'Makroud', 'Corail', 'Zellige'];
+var app = document.getElementById('app'), etat = null, flux = null, code = null, qr = '', finLocale = 0;
+function h(t) { return String(t).replace(/ (?=[?!:;»])/g, '\u00a0').replace(/« /g, '«\u00a0').replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
+function fmt(n) { return String(n).replace(/\B(?=(\d{3})+$)/g, '\u202f'); }
+function lire(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+function noter(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+function attendre(t) { app.innerHTML = '<div class="centre"><h1>La Soirée Quiz</h1><p class="sous">' + h(t) + '</p></div>'; }
+function json(u, o) { return fetch(u, o).then(function (r) { return r.json().then(function (d) { d.statut = r.status; return d; }); }); }
+
+function lancer() {
+  attendre('Préparation de la partie…');
+  var m = /[?&]salle=([A-Za-z]{4})/.exec(location.search), garde = lire('tv');
+  var essai = m ? m[1] : garde;
+  (essai ? json('/salle?code=' + essai) : Promise.resolve({ statut: 400 })).then(function (d) {
+    // On reprend une partie retrouvée dans la mémoire de la télé seulement si des joueurs y sont encore.
+    if (d.statut === 200 && (m || d.actifs)) return d;
+    if (d.statut >= 500) throw new Error();
+    return json('/creer-tv', { method: 'POST', body: '{}' });
+  }).then(function (d) {
+    if (!d.code) throw new Error();
+    code = d.code; noter('tv', code);
+    history.replaceState(null, '', '/tv?salle=' + code);
+    return fetch('/qr?code=' + code).then(function (r) { if (!r.ok) throw new Error(); return r.text(); });
+  }).then(function (svg) { qr = svg; brancher(); })
+    .catch(function () { attendre('Le serveur se réveille, un instant…'); setTimeout(lancer, 3000); });
+}
+function brancher() {
+  if (flux) flux.close();
+  flux = new EventSource('/flux-tv?code=' + code);
+  flux.onmessage = function (e) {
+    etat = JSON.parse(e.data);
+    if (etat.reste != null) finLocale = Date.now() + etat.reste;
+    dessiner();
+  };
+  flux.onerror = function () {
+    if (!flux || flux.readyState !== 2) return;
+    flux = null;
+    setTimeout(function () {
+      json('/salle?code=' + code).then(function (d) {
+        if (d.statut === 400) { noter('tv', ''); history.replaceState(null, '', '/tv'); lancer(); } else brancher();
+      }).catch(lancer);
+    }, 1500);
+  };
+}
+
+function groupes() {
+  var t = EQ.map(function (nom, i) {
+    var js = etat.joueurs.filter(function (j) { return j.equipe === i; });
+    return { i: i, nom: nom, js: js, p: js.reduce(function (s, j) { return s + j.points; }, 0), g: js.reduce(function (s, j) { return s + j.gain; }, 0) };
+  }).filter(function (e) { return e.js.length; }).sort(function (a, b) { return b.p - a.p; });
+  t.forEach(function (e, k) { e.r = k && t[k - 1].p === e.p ? t[k - 1].r : k + 1; });
+  return t;
+}
+function noms(js) { return js.map(function (j) { return h(j.nom); }).join(' et '); }
+function tableau(titre) {
+  return '<div class="carte"><h2>' + titre + '</h2>' + groupes().map(function (e) {
+    return '<div class="rang"><div class="n" style="color:var(--e' + e.i + ')">' + e.r + '</div><div class="t"><b>' + e.nom + '</b><span>' + noms(e.js) + '</span></div><div class="p">' + fmt(e.p) + (e.g ? '<small>+' + fmt(e.g) + '</small>' : '') + '</div></div>';
+  }).join('') + '</div>';
+}
+function carteQr(titre) { return '<div class="carte qr"><b>' + titre + '</b>' + qr + '<div class="code">' + etat.code + '</div></div>'; }
+function animateur() { var a = etat.joueurs.filter(function (j) { return j.id === etat.hote; })[0]; return a ? h(a.nom) : 'l’animateur'; }
+function haut() {
+  var m = etat.manche;
+  return '<div class="haut"><span>' + m.emoji + ' ' + h(m.nom) + ', question ' + m.q + ' sur ' + m.nbq + '</span><span class="chrono" id="chrono"></span></div>';
+}
+
+var ecrans = {
+  salon: function () {
+    var g = groupes();
+    return '<div class="gauche"><div class="centre"><h1>La Soirée Quiz</h1><p class="sous">Scannez le QR code, choisissez votre couple, et c’est parti.</p><div class="couples">' + EQ.map(function (n, i) {
+      var e = g.filter(function (x) { return x.i === i; })[0];
+      return '<div class="couple ' + (e ? '' : 'vide') + '" style="border-color:var(--e' + i + ')"><b>' + n + '</b>' + (e ? noms(e.js) : 'libre') + '</div>';
+    }).join('') + '</div>' + (etat.joueurs.length ? '<p class="sous">' + animateur() + ' lance la partie depuis son téléphone.</p>' : '') + '</div></div><div class="salonqr">' + carteQr('Scannez pour jouer') + '</div>';
+  },
+  intro: function () {
+    var m = etat.manche;
+    return '<div class="gauche"><div class="centre"><div class="emoji">' + m.emoji + '</div><p class="sous">Manche ' + m.no + ' sur ' + m.total + '</p><h1>' + h(m.nom) + '</h1><p class="sous">' + (m.type === 'quiz' ? 'Plus vous répondez vite, plus ça rapporte.' : 'Répondez pour vous, puis devinez le choix de votre moitié.') + '</p></div></div><div class="droite">' + carteQr('Scannez pour jouer') + '</div>';
+  },
+  question: function () {
+    var q = etat.question, m = etat.manche;
+    var concernes = etat.joueurs.filter(function (j) { return m.type === 'quiz' || etat.joueurs.some(function (x) { return x !== j && x.equipe === j.equipe; }); });
+    return '<div class="gauche">' + haut() + '<div class="barre"><i id="barre"></i></div><div class="carte question"><span>' + h(q.texte) + '</span></div><div class="options">' + q.options.map(function (o) { return '<div class="op">' + h(o) + '</div>'; }).join('') + '</div></div>' +
+      '<div class="droite">' + carteQr('Scannez pour répondre') + '<div class="carte"><h2>Ont répondu</h2><div class="noms">' + concernes.map(function (j) { return '<span class="nom ' + (j.fini ? 'fait' : '') + '">' + (j.fini ? '✓ ' : '') + h(j.nom) + '</span>'; }).join('') + '</div></div></div>';
+  },
+  reponse: function () {
+    var q = etat.question, m = etat.manche, c;
+    function nom(id) { return h(etat.joueurs.filter(function (j) { return j.id === id; })[0].nom); }
+    if (m.type === 'quiz') {
+      var rien = etat.reponses.filter(function (r) { return r.choix == null; }).map(function (r) { return nom(r.id); });
+      c = '<div class="options">' + q.options.map(function (o, i) {
+        var qui = etat.reponses.filter(function (r) { return r.choix === i; }).map(function (r) { return nom(r.id); }).join(', ');
+        return '<div class="op ' + (i === q.bonne ? 'ok' : 'passe') + '"><span>' + (i === q.bonne ? '✓ ' : '') + h(o) + '</span>' + (qui ? '<small>' + qui + '</small>' : '') + '</div>';
+      }).join('') + '</div><p class="info">' + (q.info ? h(q.info) + ' ' : '') + (rien.length ? 'Pas de réponse : ' + rien.join(', ') + '.' : '') + '</p>';
+    } else {
+      var o = function (i) { return i == null ? 'pas de réponse' : h(q.options[i]); };
+      c = '<div class="options">' + groupes().filter(function (e) { return e.js.length === 2; }).map(function (e) {
+        return '<div class="duo" style="border-color:var(--e' + e.i + ')">' + e.js.map(function (j, k) {
+          var p = e.js[1 - k];
+          var rj = etat.reponses.filter(function (r) { return r.id === j.id; })[0], rp = etat.reponses.filter(function (r) { return r.id === p.id; })[0];
+          return '<p><b>' + h(p.nom) + '</b> : ' + o(rp.moi) + '<br><span class="gris">' + h(j.nom) + ' pensait : ' + o(rj.autre) + ' ' + (j.gain ? '✅' : '❌') + '</span></p>';
+        }).join('') + '</div>';
+      }).join('') + '</div>';
+    }
+    return '<div class="gauche">' + haut() + '<div class="carte question"><span>' + h(q.texte) + '</span></div>' + c + '</div><div class="droite">' + tableau('Classement') + '</div>';
+  },
+  fin: function () {
+    var g = groupes().filter(function (e) { return e.r === 1; });
+    return '<div class="gauche"><div class="centre"><div class="emoji">🏆</div><p class="sous">' + (g.length > 1 ? 'Égalité entre' : 'Le couple gagnant') + '</p><h1>' + g.map(function (e) { return e.nom; }).join(' et ') + '</h1><p class="sous">' + g.map(function (e) { return noms(e.js); }).join(' / ') + '</p></div></div><div class="droite" style="justify-content:center;width:32vw">' + tableau('Classement final') + '</div>';
+  }
+};
+function dessiner() { app.innerHTML = ecrans[etat.phase](); tic(); }
+function tic() {
+  var b = document.getElementById('barre'), c = document.getElementById('chrono');
+  if (!etat || etat.phase !== 'question' || !b) return;
+  var r = Math.max(0, finLocale - Date.now()), s = Math.ceil(r / 1000);
+  b.style.width = Math.min(100, r / etat.duree * 100) + '%';
+  if (c.textContent !== String(s)) c.textContent = s;
+  c.className = 'chrono' + (s <= 5 ? ' vite' : '');
+}
+setInterval(tic, 100);
+setInterval(function () { fetch('/sante').catch(function () {}); }, 240000);
+lancer();
+</script>
+</body>
+</html>

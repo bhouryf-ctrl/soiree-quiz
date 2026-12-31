@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b4f8a">
+<title>La Soirée Quiz</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='88'>🌶️</text></svg>">
+<style>
+:root{--bleu:#0b4f8a;--nuit:#07355f;--chaux:#fbfaf6;--encre:#12283d;--gris:#5b6b7a;--trait:#d5dde4;--harissa:#c8341f;--vert:#22773f;
+--e0:#b98500;--e1:#c8341f;--e2:#5d7a1f;--e3:#96562a;--e4:#d2527a;--e5:#127f8c}
+*{box-sizing:border-box}
+body{margin:0;min-height:100dvh;color:var(--encre);background:var(--bleu);font:17px/1.4 "Avenir Next",Avenir,"Segoe UI",Roboto,system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+#app{max-width:520px;margin:0 auto;min-height:100dvh;display:flex;flex-direction:column;padding:calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom))}
+/* La porte cloutée de Sidi Bou Saïd */
+.porte{background:var(--chaux);border-radius:150px 150px 14px 14px;padding:52px 20px 22px;margin-top:22px;box-shadow:0 0 0 7px var(--nuit),0 0 0 9px #fff5}
+.panneau{background:var(--chaux);border-radius:14px;padding:18px;margin-top:14px}
+h1{font-size:36px;line-height:1.05;margin:0 0 6px;text-align:center;letter-spacing:-.02em}
+h2{font-size:19px;margin:0 0 10px}
+p{margin:0 0 12px}.c{text-align:center}.gris{color:var(--gris)}.blanc{color:#fff}
+label{display:block;font-weight:600;margin:16px 0 6px}
+input{width:100%;font:inherit;font-size:19px;padding:12px 14px;border:2px solid var(--trait);border-radius:10px;background:#fff;color:inherit}
+input.code{text-transform:uppercase;letter-spacing:.3em;text-align:center;font-weight:700}
+button{font:inherit;color:inherit;cursor:pointer;border:0;border-radius:10px;touch-action:manipulation}
+button:focus-visible,input:focus-visible{outline:3px solid #f2b632;outline-offset:2px}
+button:disabled{cursor:default}
+.gros{display:block;width:100%;padding:15px;font-weight:700;font-size:19px;background:var(--harissa);color:#fff;margin-top:16px}
+.gros:disabled{opacity:.5}
+.clair{background:#fff;color:var(--bleu);box-shadow:inset 0 0 0 2px var(--bleu)}
+.lien{background:none;padding:12px;width:100%;color:var(--bleu);font-weight:600;text-decoration:underline}
+.equipes{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.eq{text-align:left;padding:10px 12px;background:#fff;border:2px solid var(--trait);border-left:8px solid var(--t);min-height:62px}
+.eq b{display:block}.eq span{font-size:14px;color:var(--gris)}.eq.on{border-color:var(--t);background:color-mix(in srgb,var(--t) 12%,#fff)}
+.eq:disabled{opacity:.55}
+.codegrand{font-size:54px;font-weight:800;letter-spacing:.14em;text-indent:.14em;text-align:center;line-height:1.1}
+.puces{display:flex;flex-wrap:wrap;gap:8px}
+.puce{padding:9px 13px;background:#fff;border:2px solid var(--trait);border-radius:99px;font-size:15px;min-height:44px}
+.puce.on{background:var(--bleu);border-color:var(--bleu);color:#fff}
+.puce:disabled:not(.on){opacity:.5}
+.x{background:none;padding:8px 12px;color:var(--gris);float:right;margin:-8px -8px 0 0}
+.haut{display:flex;justify-content:space-between;color:#fff;font-size:15px;font-weight:600;gap:12px}
+.barre{height:8px;background:var(--nuit);border-radius:9px;margin:10px 0 0;overflow:hidden}.barre i{display:block;height:100%;background:#f2b632;border-radius:9px}
+.q{font-size:24px;line-height:1.25;font-weight:700;margin:0;text-wrap:balance}
+.options{display:grid;gap:10px;margin-top:14px}
+.op{border-radius:10px;display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;padding:15px 16px;min-height:58px;background:var(--chaux);font-weight:600;font-size:18px;box-shadow:0 3px 0 var(--nuit)}
+.op.on{background:#f2b632}.op.passe{opacity:.55}.op.ok{background:var(--vert);color:#fff;opacity:1}.op.ko{background:var(--harissa);color:#fff;opacity:1}
+.op small{font-weight:500;font-size:14px;text-align:right}
+.deux .op{padding:10px 14px;min-height:46px;font-size:16px;box-shadow:inset 0 0 0 2px var(--trait);background:#fff}
+.deux .op.on{background:#f2b632;box-shadow:none}.deux .options{gap:7px;margin-top:8px}
+.rang{display:grid;grid-template-columns:28px 1fr auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--trait)}
+.rang:first-of-type{border:0}.rang .n{font-weight:800;color:var(--t);font-size:20px}.rang b{display:block}.rang span{font-size:14px;color:var(--gris)}
+.rang .p{font-weight:800;font-size:19px;font-variant-numeric:tabular-nums;text-align:right}.rang .p small{display:block;color:var(--vert);font-size:14px}
+.emoji{font-size:64px;line-height:1;text-align:center;margin-bottom:10px}
+.bas{margin-top:auto;padding-top:6px}
+#msg{position:fixed;left:16px;right:16px;bottom:24px;max-width:488px;margin:auto;background:var(--encre);color:#fff;padding:14px 16px;border-radius:10px;text-align:center;opacity:0;transition:opacity .2s;pointer-events:none}
+#msg.vu{opacity:1}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<div id="msg" role="status"></div>
+<script>
+const EQ = ['Jasmin', 'Harissa', 'Olivier', 'Makroud', 'Corail', 'Zellige'];
+const app = document.getElementById('app');
+const h = t => String(t).replace(/ (?=[?!:;»])/g, '\u00a0').replace(/« /g, '«\u00a0').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = n => n.toLocaleString('fr-FR');
+const garde = {
+  lire() { try { return JSON.parse(localStorage.getItem('soiree')); } catch { return null; } },
+  ecrire(v) { try { v ? localStorage.setItem('soiree', JSON.stringify(v)) : localStorage.removeItem('soiree'); } catch {} },
+};
+let acces = garde.lire(), etat = null, flux = null, finLocale = 0, sel = {}, selNo = 0;
+let accueil = { mode: 'choix', nom: '', code: '', equipe: null, salle: null };
+const lienCode = new URLSearchParams(location.search).get('salle');
+
+function dire(t) { const m = document.getElementById('msg'); m.textContent = t; m.classList.add('vu'); clearTimeout(dire.t); dire.t = setTimeout(() => m.classList.remove('vu'), 3500); }
+async function appel(chemin, corps) {
+  let r;
+  try { r = await fetch(chemin, corps ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corps) } : {}); }
+  catch { throw new Error('Pas de connexion. Vérifiez le réseau.'); }
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.erreur || 'Le serveur ne répond pas, réessayez.');
+  return d;
+}
+const agir = a => appel('/action', { ...acces, ...a }).catch(e => dire(e.message));
+
+function quitter(message) {
+  if (flux) flux.close();
+  flux = null; acces = null; etat = null; garde.ecrire(null);
+  accueil = { mode: 'choix', nom: accueil.nom, code: '', equipe: null, salle: null };
+  history.replaceState(null, '', '/');
+  dessinerAccueil(); if (message) dire(message);
+}
+function brancher() {
+  if (flux) flux.close();
+  flux = new EventSource('/flux?code=' + encodeURIComponent(acces.code) + '&cle=' + encodeURIComponent(acces.cle));
+  flux.onmessage = e => {
+    etat = JSON.parse(e.data);
+    if (etat.reste != null) finLocale = Date.now() + etat.reste;
+    dessiner();
+  };
+  flux.addEventListener('sorti', () => quitter("L'animateur vous a retiré de la partie."));
+  flux.onerror = () => {
+    // Refus définitif (partie disparue) : le navigateur ne réessaie pas tout seul.
+    if (flux && flux.readyState === 2) {
+      appel('/salle?code=' + acces.code).then(() => setTimeout(() => acces && brancher(), 1500))
+        .catch(e => /existe pas/.test(e.message) ? quitter(e.message) : setTimeout(() => acces && brancher(), 3000));
+    }
+  };
+}
+
+/* ---------- Accueil ---------- */
+function equipesHtml(joueurs, choisie, bloque) {
+  return '<div class="equipes">' + EQ.map((n, i) => {
+    const la = joueurs.filter(j => j.equipe === i);
+    return `<button class="eq ${choisie === i ? 'on' : ''}" style="--t:var(--e${i})" data-eq="${i}" aria-pressed="${choisie === i}" ${bloque || (la.length > 1 && choisie !== i && la.every(j => j.la)) ? 'disabled' : ''}><b>${n}</b><span>${la.length ? la.map(j => h(j.nom)).join(' et ') : 'libre'}</span></button>`;
+  }).join('') + '</div>';
+}
+function dessinerAccueil() {
+  const a = accueil;
+  let c = '<h1>La Soirée Quiz</h1><p class="c gris">Les couples s’affrontent, chacun sur son téléphone.</p>';
+  if (a.mode === 'choix') c += '<button class="gros" data-a="creer">Créer une partie</button><button class="gros clair" data-a="code">J’ai un code</button><p class="c gris" style="margin:16px 0 0">Pour jouer avec la télé, ouvrez <b>' + h(location.host) + '/tv</b> sur la télé.</p>';
+  if (a.mode === 'code') c += `<label for="code">Code de la partie</label><input id="code" class="code" maxlength="4" autocomplete="off" autocapitalize="characters" value="${h(a.code)}"><button class="gros" data-a="chercher">Continuer</button><button class="lien" data-a="retour">Retour</button>`;
+  if (a.mode === 'creer' || a.mode === 'rejoindre') c += `<label for="nom">Votre prénom</label><input id="nom" maxlength="16" autocomplete="given-name" value="${h(a.nom)}"><label>Votre couple</label><p class="gris">Choisissez le même nom que votre moitié.</p>${equipesHtml(a.salle ? a.salle.joueurs : [], a.equipe)}<button class="gros" data-a="entrer">${a.mode === 'creer' ? 'Créer la partie' : 'Rejoindre ' + h(a.code)}</button><button class="lien" data-a="retour">Retour</button>`;
+  app.innerHTML = `<section class="porte">${c}</section>`;
+}
+async function chercher(code) {
+  try {
+    const s = await appel('/salle?code=' + encodeURIComponent(code));
+    Object.assign(accueil, { mode: 'rejoindre', code: s.code, salle: s }); dessinerAccueil();
+  } catch (e) { dire(e.message); }
+}
+
+/* ---------- Partie ---------- */
+function classement() {
+  const t = EQ.map((nom, i) => {
+    const js = etat.joueurs.filter(j => j.equipe === i);
+    return { i, nom, js, p: js.reduce((s, j) => s + j.points, 0), g: js.reduce((s, j) => s + j.gain, 0) };
+  }).filter(e => e.js.length).sort((a, b) => b.p - a.p);
+  t.forEach((e, k) => e.r = k && t[k - 1].p === e.p ? t[k - 1].r : k + 1);
+  return t;
+}
+const tableau = () => classement().map(e => `<div class="rang" style="--t:var(--e${e.i})"><div class="n">${e.r}</div><div><b>${e.nom}</b><span>${e.js.map(j => h(j.nom)).join(' et ')}</span></div><div class="p">${fmt(e.p)}${e.g ? `<small>+${fmt(e.g)}</small>` : ''}</div></div>`).join('');
+const boutonSuite = (txt) => etat.commande ? `<button class="gros" data-a="suivant">${txt}</button>` : '<p class="c blanc" style="margin:18px 0 0">L’animateur lance la suite.</p>';
+
+function dessiner() {
+  const y = scrollY;
+  app.innerHTML = ({ salon, intro, question, reponse, fin })[etat.phase]();
+  if (dessiner.e === etat.etape) scrollTo(0, y); else scrollTo(0, 0);
+  dessiner.e = etat.etape; tic();
+}
+function salon() {
+  const r = etat.reglages, b = etat.commande ? '' : 'disabled';
+  const moi = etat.joueurs.find(j => j.id === etat.moi);
+  const seuls = classement().filter(e => e.js.length < 2);
+  return `<section class="porte"><p class="c gris" style="margin:0">Code de la partie</p><div class="codegrand">${etat.code}</div><button class="gros clair" data-a="partager">Envoyer le lien aux amis</button></section>
+  <section class="panneau"><h2>Les couples (${etat.joueurs.length} joueur${etat.joueurs.length > 1 ? 's' : ''})</h2>${equipesHtml(etat.joueurs, moi.equipe)}
+  ${etat.commande && etat.joueurs.length > 1 ? '<p class="gris" style="margin:14px 0 6px">Retirer un joueur</p><div class="puces">' + etat.joueurs.filter(j => j.id !== etat.moi).map(j => `<button class="puce" data-sortir="${j.id}">${h(j.nom)} ✕</button>`).join('') + '</div>' : ''}</section>
+  <section class="panneau"><h2>Les manches</h2><div class="puces">${etat.themes.map(t => `<button class="puce ${r.themes.includes(t.id) ? 'on' : ''}" aria-pressed="${r.themes.includes(t.id)}" data-theme="${t.id}" ${b}>${t.emoji} ${h(t.nom)}</button>`).join('')}<button class="puce ${r.couple ? 'on' : ''}" aria-pressed="${r.couple}" data-a="couple" ${b}>💞 Connais-tu ton couple ?</button></div>
+  <h2 style="margin-top:18px">Questions par manche</h2><div class="puces">${[3, 5, 8].map(n => `<button class="puce ${r.nb === n ? 'on' : ''}" aria-pressed="${r.nb === n}" data-nb="${n}" ${b}>${n}</button>`).join('')}</div>
+  ${seuls.length ? `<p class="gris" style="margin:16px 0 0">Il manque quelqu’un chez ${seuls.map(e => e.nom).join(', ')}.</p>` : ''}</section>
+  <div class="bas">${etat.commande ? '<button class="gros" data-a="demarrer">Commencer la partie</button>' : '<p class="c blanc" style="margin:18px 0 0">L’animateur va lancer la partie.</p>'}<button class="lien blanc" data-a="quitter">Quitter</button></div>`;
+}
+function intro() {
+  const m = etat.manche;
+  return `<section class="porte"><div class="emoji">${m.emoji}</div><p class="c gris" style="margin:0">Manche ${m.no} sur ${m.total}</p><h1>${h(m.nom)}</h1><p class="c" style="margin:10px 0 0">${m.type === 'quiz' ? `${m.nbq} questions. Plus vous répondez vite, plus ça rapporte.` : `${m.nbq} questions. Répondez pour vous, puis devinez ce que votre moitié a choisi. Interdit de regarder son écran !`}</p></section>
+  ${m.no > 1 ? `<section class="panneau"><h2>Classement</h2>${tableau()}</section>` : ''}<div class="bas">${boutonSuite('C’est parti')}</div>`;
+}
+const entete = () => `<div class="haut"><span>${etat.manche.emoji} ${h(etat.manche.nom)}</span><span>${etat.manche.q}/${etat.manche.nbq}</span></div>`;
+function question() {
+  const q = etat.question, m = etat.manche;
+  const att = etat.joueurs.filter(j => j.la && !j.fini && (m.type === 'quiz' || etat.joueurs.some(x => x !== j && x.equipe === j.equipe))).map(j => h(j.nom));
+  const attente = `<p class="c blanc" style="margin:16px 0 0">On attend ${att.join(', ')}</p>`;
+  let c = entete() + `<div class="barre"><i id="barre"></i></div><section class="panneau"><p class="q">${h(q.texte)}</p></section>`;
+  if (!etat.joue) return c + '<p class="c blanc" style="margin-top:20px">Cette manche se joue à deux : profitez du spectacle.</p>';
+  if (selNo !== etat.numero) { selNo = etat.numero; sel = {}; }
+  const rep = { ...(etat.rep || {}), ...sel };
+  if (m.type === 'quiz') {
+    const f = rep.choix != null;
+    return c + `<div class="options">${q.options.map((o, i) => `<button class="op ${rep.choix === i ? 'on' : f ? 'passe' : ''}" data-choix="${i}" ${f ? 'disabled' : ''}>${h(o)}</button>`).join('')}</div>${f ? attente : ''}`;
+  }
+  const moitie = etat.joueurs.find(j => j.equipe === etat.equipe && j.id !== etat.moi);
+  const bloc = (cle, titre) => `<section class="panneau deux"><h2>${titre}</h2><div class="options">${q.options.map((o, i) => `<button class="op ${rep[cle] === i ? 'on' : ''}" aria-pressed="${rep[cle] === i}" data-${cle}="${i}">${h(o)}</button>`).join('')}</div></section>`;
+  return c + bloc('moi', 'Votre réponse') + bloc('autre', `Et ${h(moitie.nom)}, d’après vous ?`) + (rep.moi != null && rep.autre != null ? attente : '');
+}
+function reponse() {
+  const q = etat.question, m = etat.manche, moi = etat.joueurs.find(j => j.id === etat.moi);
+  const nom = id => h(etat.joueurs.find(j => j.id === id).nom);
+  let c = entete() + `<section class="panneau"><p class="q">${h(q.texte)}</p></section>`;
+  if (m.type === 'quiz') {
+    c += `<div class="options">${q.options.map((o, i) => `<div class="op ${i === q.bonne ? 'ok' : etat.rep && etat.rep.choix === i ? 'ko' : 'passe'}"><span>${i === q.bonne ? '✓ ' : ''}${h(o)}</span><small>${etat.reponses.filter(r => r.choix === i).map(r => nom(r.id)).join(', ')}</small></div>`).join('')}</div>
+    <p class="c blanc" style="margin:16px 0 0;font-size:20px;font-weight:700">${moi.gain ? `Bien joué, +${fmt(moi.gain)}` : etat.rep ? 'Raté !' : 'Trop tard !'}</p>${q.info ? `<p class="c blanc" style="margin:4px 0 0">${h(q.info)}</p>` : ''}`;
+  } else {
+    const o = i => i == null ? 'pas de réponse' : h(q.options[i]);
+    c += classement().filter(e => e.js.length === 2).map(e => `<section class="panneau" style="border-left:8px solid var(--e${e.i})"><h2>${e.nom}</h2>${e.js.map((j, k) => {
+      const p = e.js[1 - k], rj = etat.reponses.find(r => r.id === j.id), rp = etat.reponses.find(r => r.id === p.id);
+      return `<p style="margin:0 0 8px"><b>${h(p.nom)}</b> : ${o(rp.moi)}<br><span class="gris">${h(j.nom)} pensait : ${o(rj.autre)} ${j.gain ? '✅' : '❌'}</span></p>`;
+    }).join('')}</section>`).join('');
+  }
+  const derniere = m.q === m.nbq;
+  return c + `<section class="panneau"><h2>Classement</h2>${tableau()}</section><div class="bas">${boutonSuite(!derniere ? 'Question suivante' : m.no < m.total ? 'Manche suivante' : 'Voir les gagnants')}</div>`;
+}
+function fin() {
+  const t = classement(), g = t.filter(e => e.r === 1);
+  return `<section class="porte"><div class="emoji">🏆</div><p class="c gris" style="margin:0">${g.length > 1 ? 'Égalité entre' : 'Le couple gagnant'}</p><h1>${g.map(e => e.nom).join(' et ')}</h1><p class="c" style="font-size:20px;margin:0">${g.map(e => e.js.map(j => h(j.nom)).join(' et ')).join(' / ')}</p></section>
+  <section class="panneau"><h2>Classement final</h2>${tableau()}</section><div class="bas">${etat.commande ? '<button class="gros" data-a="suivant">Rejouer avec d’autres questions</button>' : '<p class="c blanc" style="margin:18px 0 0">L’animateur peut relancer une partie.</p>'}<button class="lien blanc" data-a="quitter">Quitter</button></div>`;
+}
+function tic() {
+  const b = document.getElementById('barre');
+  if (b && etat) b.style.width = Math.max(0, Math.min(100, (finLocale - Date.now()) / etat.duree * 100)) + '%';
+}
+setInterval(tic, 100);
+setInterval(() => { if (acces) fetch('/sante').catch(() => {}); }, 240000); // évite la mise en veille pendant la soirée
+
+/* ---------- Appuis ---------- */
+app.addEventListener('input', e => { if (e.target.id === 'nom') accueil.nom = e.target.value; if (e.target.id === 'code') accueil.code = e.target.value; });
+app.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('input')) app.querySelector('.gros').click(); });
+app.addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b || b.disabled) return;
+  const d = b.dataset;
+  if (d.eq != null) { if (etat) agir({ type: 'equipe', equipe: +d.eq }); else { accueil.equipe = +d.eq; dessinerAccueil(); } return; }
+  if (d.sortir) return agir({ type: 'retirer', id: d.sortir });
+  if (d.theme) { const t = etat.reglages.themes; return agir({ type: 'reglages', themes: t.includes(d.theme) ? t.filter(x => x !== d.theme) : [...t, d.theme] }); }
+  if (d.nb) return agir({ type: 'reglages', nb: +d.nb });
+  for (const cle of ['choix', 'moi', 'autre']) if (d[cle] != null) {
+    sel[cle] = +d[cle]; dessiner();
+    try { await appel('/action', { ...acces, type: 'repondre', numero: etat.numero, [cle]: +d[cle] }); }
+    catch (err) { delete sel[cle]; if (etat) dessiner(); dire(err.message + ' Touchez à nouveau votre réponse.'); }
+    return;
+  }
+  switch (d.a) {
+    case 'creer': case 'code': accueil.mode = d.a; dessinerAccueil(); break;
+    case 'retour': accueil.mode = 'choix'; accueil.salle = null; accueil.equipe = null; dessinerAccueil(); break;
+    case 'chercher': chercher(accueil.code); break;
+    case 'entrer': {
+      if (!accueil.nom.trim()) return dire('Il faut un prénom.');
+      if (accueil.equipe == null) return dire('Choisissez un couple.');
+      b.disabled = true;
+      try {
+        acces = await appel(accueil.mode === 'creer' ? '/creer' : '/rejoindre', { nom: accueil.nom, equipe: accueil.equipe, code: accueil.code });
+        garde.ecrire(acces); history.replaceState(null, '', '/?salle=' + acces.code); brancher();
+      } catch (err) { b.disabled = false; dire(err.message); }
+      break;
+    }
+    case 'partager': {
+      const url = location.origin + '/?salle=' + etat.code;
+      if (navigator.share) navigator.share({ title: 'La Soirée Quiz', text: 'Rejoins la partie, code ' + etat.code, url }).catch(() => {});
+      else navigator.clipboard.writeText(url).then(() => dire('Lien copié.')).catch(() => dire(url));
+      break;
+    }
+    case 'couple': agir({ type: 'reglages', couple: !etat.reglages.couple }); break;
+    case 'demarrer': agir({ type: 'demarrer' }); break;
+    case 'suivant': b.disabled = true; await agir({ type: 'suivant', depuis: etat.etape }); b.disabled = false; break;
+    case 'quitter': agir({ type: 'partir' }); quitter(); break;
+  }
+});
+
+if (acces && (!lienCode || lienCode.toUpperCase() === acces.code)) { app.innerHTML = '<p class="c blanc" style="margin:auto">Connexion à la partie…</p>'; brancher(); }
+else { acces = null; dessinerAccueil(); if (lienCode) chercher(lienCode); }
+</script>
+</body>
+</html>

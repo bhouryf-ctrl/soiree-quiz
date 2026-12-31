@@ -1,0 +1,16 @@
+{
+  "name": "soiree-quiz",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Quiz de soirée pour couples, chacun sur son téléphone",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "qrcode-generator": "^2.0.4"
+  }
+}
