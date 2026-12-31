@@ -41,7 +41,7 @@ function creerSalle() {
   const s = {
     code: nouveauCode(), joueurs: [], ecrans: new Set(), hote: null, phase: 'salon',
     reglages: { themes: Object.keys(THEMES), nb: 3, niveau: 'mixte', couple: true, dessin: true },
-    vues: {}, manches: [], m: -1, q: -1, question: null, dessin: [], dessinateur: null, essais: [], timer: null, fin: 0, numero: 0, vu: Date.now(),
+    vues: new Set(), prevues: new Set(), manches: [], m: -1, q: -1, question: null, dessin: [], dessinateur: null, essais: [], timer: null, fin: 0, numero: 0, vu: Date.now(),
   };
   salles.set(s.code, s);
   return s;
@@ -63,21 +63,30 @@ function ajouterJoueur(s, nom, equipe) {
   return j;
 }
 
-// Tire des questions pas encore vues par cette salle ; repart de zéro quand le stock est épuisé.
-function tirer(s, cle, liste, nb) {
-  let vues = s.vues[cle] || (s.vues[cle] = new Set());
-  let dispo = liste.map((_, i) => i).filter(i => !vues.has(i));
-  if (dispo.length < nb) { vues.clear(); dispo = liste.map((_, i) => i); }
-  const choix = melange(dispo).slice(0, nb);
-  choix.forEach(i => vues.add(i));
-  return choix.map(i => liste[i]);
+// Chaque question a une empreinte courte. Les questions posées sont retenues par la salle et par les
+// téléphones et la télé (voir memoire dans toile.js), donc même après un redémarrage ou une nouvelle partie.
+const empreinte = q => crypto.createHash('sha1').update(q[0]).digest('base64url').slice(0, 7);
+const CONNUES = new Set([...Object.values(THEMES).flatMap(t => t.questions), ...Object.values(DIFFICILES).flat(), ...COUPLE, ...MOTS, ...MOTS_TN].map(empreinte));
+
+// Tire des questions jamais posées ; quand il n'en reste pas assez, complète avec les anciennes et repart de zéro.
+function tirer(s, liste, nb) {
+  const libres = liste.filter(q => !s.prevues.has(empreinte(q)));
+  const neuves = melange(libres.filter(q => !s.vues.has(empreinte(q))));
+  const choix = neuves.slice(0, nb);
+  if (choix.length < nb) {
+    const moins = liste.map(empreinte).filter(e => s.vues.delete(e));
+    envoyer(s, 'vues', { plus: [], moins });
+    choix.push(...melange(libres.filter(q => !choix.includes(q))).slice(0, nb - choix.length));
+  }
+  choix.forEach(q => s.prevues.add(empreinte(q)));
+  return choix;
 }
 
 // Un mot français et un mot tunisien en alternance.
 function motADessiner(s, langue) {
-  if (langue === 'tn') { const [mot, sens, ar, ...autres] = tirer(s, 'motsTn', MOTS_TN, 1)[0]; return { langue, mot, sens, ar, ok: [mot, ...autres] }; }
-  const ok = tirer(s, 'motsFr', MOTS, 1)[0];
-  return { langue: 'fr', mot: ok[0], ok };
+  if (langue === 'tn') { const [mot, sens, ar, ...autres] = tirer(s, MOTS_TN, 1)[0]; return { cle: empreinte([mot]), langue, mot, sens, ar, ok: [mot, ...autres] }; }
+  const ok = tirer(s, MOTS, 1)[0];
+  return { cle: empreinte(ok), langue: 'fr', mot: ok[0], ok };
 }
 function motsADessiner(s, nb) {
   const d = crypto.randomInt(2);
@@ -90,13 +99,14 @@ const coupleComplet = s => s.joueurs.some(j => partenaire(s, j));
 // Mélangé : on commence par une ou plusieurs questions faciles, puis surtout des difficiles.
 function questionsDuTheme(s, t, nb, niveau) {
   const faciles = { facile: nb, mixte: Math.floor(nb / 3), difficile: 0 }[niveau];
-  return [...tirer(s, t, THEMES[t].questions, faciles), ...tirer(s, t + '+', DIFFICILES[t], nb - faciles)];
+  return [...tirer(s, THEMES[t].questions, faciles), ...tirer(s, DIFFICILES[t], nb - faciles)];
 }
 
 function demarrer(s, r = s.reglages) {
+  s.prevues.clear();
   s.manches = r.themes.map(t => ({ type: 'quiz', nom: THEMES[t].nom, emoji: THEMES[t].emoji, questions: questionsDuTheme(s, t, r.nb, r.niveau) }));
   if (r.couple && coupleComplet(s)) {
-    s.manches.push({ type: 'couple', nom: 'Connais-tu ton couple ?', emoji: '💞', questions: tirer(s, 'couple', COUPLE, Math.max(r.nb, 4)) });
+    s.manches.push({ type: 'couple', nom: 'Connais-tu ton couple ?', emoji: '💞', questions: tirer(s, COUPLE, Math.max(r.nb, 4)) });
   }
   if (r.dessin) {
     // Un tour par joueur : chacun dessine une fois.
@@ -105,6 +115,11 @@ function demarrer(s, r = s.reglages) {
   if (!s.manches.length) throw erreur(r.couple ? 'La manche couple demande au moins un couple complet.' : 'Choisissez au moins un thème.');
   s.joueurs.forEach(j => { j.points = 0; j.gain = 0; j.rep = null; j.dessins = 0; });
   s.m = 0; s.q = -1; s.phase = 'intro';
+}
+
+function marquerVue(s, cle) {
+  s.vues.add(cle);
+  envoyer(s, 'vues', { plus: [cle], moins: [] });
 }
 
 function poser(s) {
@@ -124,6 +139,7 @@ function poser(s) {
   } else {
     s.question = { texte: brut[0], options: brut.slice(1, 5) };
   }
+  marquerVue(s, brut.cle || empreinte(brut));
   s.phase = 'question';
   s.numero++;
   s.duree = { quiz: T_QUIZ, couple: T_COUPLE, dessin: T_DESSIN }[manche.type];
@@ -300,6 +316,7 @@ function action(s, j, a) {
         if (s.question.change) return 'silence';
         const { langue } = s.question;
         s.question = { texte: '', options: [], ...motADessiner(s, langue === 'tn' ? 'fr' : 'tn'), change: true };
+        marquerVue(s, s.question.cle);
         s.lettres = {};
         s.essais = [];
         s.dessin = [];
@@ -419,7 +436,7 @@ function diffuser(s) {
 function lireCorps(req) {
   return new Promise((ok, ko) => {
     let b = '';
-    req.on('data', c => { b += c; if (b.length > 4000) { ko(erreur('Requête trop longue.')); req.destroy(); } });
+    req.on('data', c => { b += c; if (b.length > 12000) { ko(erreur('Requête trop longue.')); req.destroy(); } });
     req.on('end', () => {
       try { const o = JSON.parse(b || '{}'); ok(o && typeof o === 'object' ? o : {}); } catch { ko(erreur('Requête illisible.')); }
     });
@@ -483,6 +500,12 @@ const serveur = http.createServer(async (req, res) => {
       res.write('event: dessin\ndata: ' + JSON.stringify(s.dessin) + '\n\n');
       req.on('close', () => s.ecrans.delete(res));
       return res.write('data: ' + JSON.stringify(vueTv(s)) + '\n\n');
+    }
+    if (req.method === 'POST' && url.pathname === '/vues') {
+      const b = await lireCorps(req);
+      const { s } = trouver(b.code);
+      if (Array.isArray(b.vues)) b.vues.forEach(e => { if (CONNUES.has(e)) s.vues.add(e); });
+      return json(200, { ok: true });
     }
     if (req.method === 'POST' && url.pathname === '/creer-tv') {
       await lireCorps(req);

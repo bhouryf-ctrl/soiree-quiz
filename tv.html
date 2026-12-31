@@ -95,6 +95,7 @@ function brancher() {
     if (etat.reste != null) finLocale = Date.now() + etat.reste;
     dessiner();
   };
+  memoire.brancher(flux, code);
   flux.addEventListener('dessin', function (e) { toile.tout(JSON.parse(e.data)); });
   flux.addEventListener('trait', function (e) { toile.ajouter(JSON.parse(e.data)); });
   flux.onerror = function () {

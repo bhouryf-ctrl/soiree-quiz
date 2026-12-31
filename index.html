@@ -117,6 +117,7 @@ function brancher() {
     dessiner();
   };
   flux.addEventListener('sorti', () => quitter("L'animateur vous a retiré de la partie."));
+  memoire.brancher(flux, acces.code);
   flux.addEventListener('dessin', e => toile.tout(JSON.parse(e.data)));
   flux.addEventListener('trait', e => toile.ajouter(JSON.parse(e.data)));
   flux.onerror = () => {

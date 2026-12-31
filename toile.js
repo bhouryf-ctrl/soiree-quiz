@@ -25,3 +25,19 @@ function Toile() {
     annuler: function () { this.tout(traits.slice(0, -1)); }
   };
 }
+
+// Retient sur l'appareil les questions déjà posées, et les redonne au serveur à chaque connexion.
+var memoire = {
+  lire: function () { try { return JSON.parse(localStorage.getItem('vues')) || []; } catch (e) { return []; } },
+  noter: function (d) {
+    var l = memoire.lire().filter(function (e) { return d.moins.indexOf(e) < 0 && d.plus.indexOf(e) < 0; }).concat(d.plus);
+    try { localStorage.setItem('vues', JSON.stringify(l)); } catch (e) {}
+  },
+  brancher: function (flux, code) {
+    flux.addEventListener('vues', function (e) { memoire.noter(JSON.parse(e.data)); });
+    flux.addEventListener('open', function () {
+      var l = memoire.lire();
+      if (l.length) fetch('/vues', { method: 'POST', body: JSON.stringify({ code: code, vues: l }) }).catch(function () {});
+    });
+  }
+};
