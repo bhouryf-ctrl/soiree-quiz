@@ -4,13 +4,15 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const qrcode = require('qrcode-generator');
-const { THEMES, COUPLE } = require('./questions.js');
+const { THEMES, COUPLE, MOTS } = require('./questions.js');
 
 const PORT = process.env.PORT || 3000;
 const T_QUIZ = Number(process.env.TEMPS_QUIZ || 20) * 1000;
 const T_COUPLE = Number(process.env.TEMPS_COUPLE || 45) * 1000;
+const T_DESSIN = Number(process.env.TEMPS_DESSIN || 80) * 1000;
 const NB_EQUIPES = 6;
 const PAGE = fs.readFileSync(path.join(__dirname, 'index.html'));
+const TOILE = fs.readFileSync(path.join(__dirname, 'toile.js'));
 const PAGE_TV = fs.readFileSync(path.join(__dirname, 'tv.html'));
 
 const salles = new Map();
@@ -37,8 +39,8 @@ function creerSalle() {
   if (salles.size >= 300) throw erreur('Trop de parties en cours, réessayez plus tard.');
   const s = {
     code: nouveauCode(), joueurs: [], ecrans: new Set(), hote: null, phase: 'salon',
-    reglages: { themes: Object.keys(THEMES), nb: 3, couple: true },
-    vues: {}, manches: [], m: -1, q: -1, question: null, timer: null, fin: 0, numero: 0, vu: Date.now(),
+    reglages: { themes: Object.keys(THEMES), nb: 3, couple: true, dessin: true },
+    vues: {}, manches: [], m: -1, q: -1, question: null, dessin: [], dessinateur: null, essais: [], timer: null, fin: 0, numero: 0, vu: Date.now(),
   };
   salles.set(s.code, s);
   return s;
@@ -79,8 +81,12 @@ function demarrer(s) {
   if (r.couple && coupleComplet(s)) {
     s.manches.push({ type: 'couple', nom: 'Connais-tu ton couple ?', emoji: '💞', questions: tirer(s, 'couple', COUPLE, Math.max(r.nb, 4)) });
   }
+  if (r.dessin && s.joueurs.length > 1) {
+    // Un tour par joueur : chacun dessine une fois.
+    s.manches.push({ type: 'dessin', nom: 'Dessiner, c’est gagner', emoji: '🎨', questions: tirer(s, 'dessin', MOTS, Math.min(12, s.joueurs.length)) });
+  }
   if (!s.manches.length) throw erreur(r.couple ? 'La manche couple demande au moins un couple complet.' : 'Choisissez au moins un thème.');
-  s.joueurs.forEach(j => { j.points = 0; j.gain = 0; j.rep = null; });
+  s.joueurs.forEach(j => { j.points = 0; j.gain = 0; j.rep = null; j.dessins = 0; });
   s.m = 0; s.q = -1; s.phase = 'intro';
 }
 
@@ -91,20 +97,73 @@ function poser(s) {
   if (manche.type === 'quiz') {
     const options = melange(brut.slice(1, 5));
     s.question = { texte: brut[0], options, bonne: options.indexOf(brut[1]), info: brut[5] || '' };
+  } else if (manche.type === 'dessin') {
+    choisirDessinateur(s);
+    s.question = { texte: '', options: [], mot: brut[0], ok: brut, change: false };
+    s.essais = [];
+    s.dessin = [];
+    envoyer(s, 'dessin', []);
   } else {
     s.question = { texte: brut[0], options: brut.slice(1, 5) };
   }
   s.phase = 'question';
   s.numero++;
-  s.duree = manche.type === 'quiz' ? T_QUIZ : T_COUPLE;
+  s.duree = { quiz: T_QUIZ, couple: T_COUPLE, dessin: T_DESSIN }[manche.type];
   s.fin = Date.now() + s.duree;
   clearTimeout(s.timer);
   s.timer = setTimeout(() => { corriger(s); diffuser(s); }, s.duree + 400);
 }
 
-function concerne(s, j) { return s.manches[s.m].type === 'quiz' || !!partenaire(s, j); }
+// Le prochain dessinateur : quelqu'un de connecté qui a le moins dessiné, d'un autre couple que le précédent si possible.
+function choisirDessinateur(s) {
+  let c = s.joueurs.filter(j => j.flux.size);
+  if (!c.length) c = s.joueurs;
+  const min = Math.min(...c.map(j => j.dessins || 0));
+  c = melange(c.filter(j => (j.dessins || 0) === min));
+  const avant = s.joueurs.find(j => j.id === s.dessinateur);
+  const j = c.find(x => !avant || x.equipe !== avant.equipe) || c[0];
+  j.dessins = (j.dessins || 0) + 1;
+  s.dessinateur = j.id;
+}
+
+// Événement léger pour le dessin en direct, sans renvoyer tout l'état.
+function envoyer(s, nom, donnees, sauf) {
+  const d = 'event: ' + nom + '\ndata: ' + JSON.stringify(donnees) + '\n\n';
+  s.ecrans.forEach(f => f.write(d));
+  s.joueurs.forEach(j => { if (j !== sauf) j.flux.forEach(f => f.write(d)); });
+}
+
+const net = t => ' ' + String(t).toLowerCase().replace(/œ/g, 'oe').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  .replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(m => !/^(le|la|les|l|un|une|des|du|de|d)$/.test(m)).map(m => m.length > 3 ? m.replace(/[sx]$/, '') : m).join(' ') + ' ';
+function distance(a, b) {
+  let l = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const n = [i];
+    for (let k = 1; k <= b.length; k++) n[k] = Math.min(l[k] + 1, n[k - 1] + 1, l[k - 1] + (a[i - 1] === b[k - 1] ? 0 : 1));
+    l = n;
+  }
+  return l[b.length];
+}
+// Tolère les accents, les articles et les petites fautes de frappe.
+function juger(essai, acceptes) {
+  const e = net(essai);
+  let presque = false;
+  for (const mot of acceptes) {
+    const m = net(mot), n = m.trim().length, d = distance(e.trim(), m.trim());
+    const marge = n >= 9 ? 2 : n >= 5 ? 1 : 0;
+    if (e.includes(m) || d <= marge) return 'oui';
+    if (n >= 5 && d <= marge + 1) presque = true;
+  }
+  return presque ? 'presque' : 'non';
+}
+
+function concerne(s, j) {
+  const t = s.manches[s.m].type;
+  return t === 'quiz' || (t === 'dessin' ? j.id !== s.dessinateur : !!partenaire(s, j));
+}
 function aFini(s, j) {
   if (!j.rep) return false;
+  if (s.manches[s.m].type === 'dessin') return !!j.rep.trouve;
   return s.manches[s.m].type === 'quiz' || (j.rep.moi != null && j.rep.autre != null);
 }
 function verifierFin(s) {
@@ -117,9 +176,14 @@ function corriger(s) {
   if (s.phase !== 'question') return;
   clearTimeout(s.timer);
   const quiz = s.manches[s.m].type === 'quiz';
+  const dessin = s.manches[s.m].type === 'dessin';
+  const devineurs = s.joueurs.filter(j => j.id !== s.dessinateur);
   for (const j of s.joueurs) {
     j.gain = 0;
-    if (quiz) {
+    if (dessin) {
+      if (j.id === s.dessinateur) j.gain = devineurs.length ? Math.round(100 * devineurs.filter(x => x.rep && x.rep.trouve).length / devineurs.length) * 10 : 0;
+      else if (j.rep && j.rep.trouve) j.gain = 500 + Math.round(50 * Math.max(0, j.rep.reste) / s.duree) * 10;
+    } else if (quiz) {
       if (j.rep && j.rep.choix === s.question.bonne) j.gain = 500 + Math.round(50 * Math.max(0, j.rep.reste) / s.duree) * 10;
     } else {
       const p = partenaire(s, j);
@@ -159,6 +223,7 @@ function action(s, j, a) {
       if (Array.isArray(a.themes)) r.themes = Object.keys(THEMES).filter(t => a.themes.includes(t));
       if ([3, 5, 8].includes(a.nb)) r.nb = a.nb;
       if (typeof a.couple === 'boolean') r.couple = a.couple;
+      if (typeof a.dessin === 'boolean') r.dessin = a.dessin;
       return;
     }
     case 'equipe': {
@@ -188,7 +253,43 @@ function action(s, j, a) {
       // « depuis » évite qu'un double appui saute un écran
       if (s.phase !== 'question' && a.depuis === etape(s)) suivant(s);
       return;
+    case 'trait': case 'annuler': case 'effacer': case 'autremot': {
+      if (s.phase !== 'question' || a.numero !== s.numero || s.manches[s.m].type !== 'dessin' || j.id !== s.dessinateur) return 'silence';
+      if (a.type === 'autremot') {
+        if (s.question.change) return 'silence';
+        const mot = tirer(s, 'dessin', MOTS, 1)[0];
+        Object.assign(s.question, { mot: mot[0], ok: mot, change: true });
+        s.dessin = [];
+        envoyer(s, 'dessin', []);
+        return;
+      }
+      if (a.type === 'trait') {
+        const p = a.p;
+        if (!Array.isArray(p) || !p.length || p.length % 2 || p.length > 400 || !p.every(n => Number.isInteger(n) && n >= 0 && n <= 1000)) return 'silence';
+        if (!/^#[0-9a-f]{6}$/.test(a.c) || !(a.w >= 1 && a.w <= 80) || !Number.isInteger(a.id)) return 'silence';
+        if (s.dessin.reduce((t, x) => t + x.p.length, 0) > 60000) return 'silence';
+        const d = s.dessin[s.dessin.length - 1];
+        if (d && d.id === a.id) d.p.push(...p); else s.dessin.push({ id: a.id, c: a.c, w: a.w, p: p.slice() });
+        envoyer(s, 'trait', { id: a.id, c: a.c, w: a.w, p }, j);
+        return 'silence';
+      }
+      if (a.type === 'annuler') s.dessin.pop(); else s.dessin = [];
+      envoyer(s, 'dessin', s.dessin, j);
+      return 'silence';
+    }
+    case 'deviner': {
+      if (s.phase !== 'question' || a.numero !== s.numero || s.manches[s.m].type !== 'dessin' || j.id === s.dessinateur || (j.rep && j.rep.trouve)) return;
+      const texte = String(a.texte || '').trim().slice(0, 40);
+      if (!texte) return;
+      const r = juger(texte, s.question.ok);
+      if (r === 'oui') { j.rep = { trouve: true, reste: s.fin - Date.now() }; s.essais.push({ id: j.id, trouve: true }); }
+      else if (r === 'non') s.essais.push({ id: j.id, texte });
+      s.essais = s.essais.slice(-6);
+      verifierFin(s);
+      return r;
+    }
     case 'repondre': {
+      if (s.phase === 'question' && s.manches[s.m].type === 'dessin') return;
       if (s.phase !== 'question' || a.numero !== s.numero || !concerne(s, j)) return;
       const ok = n => Number.isInteger(n) && n >= 0 && n < s.question.options.length;
       if (s.manches[s.m].type === 'quiz') {
@@ -221,15 +322,21 @@ function vue(s, j) {
     })),
   };
   if (manche) v.manche = { type: manche.type, nom: manche.nom, emoji: manche.emoji, no: s.m + 1, total: s.manches.length, q: s.q + 1, nbq: manche.questions.length };
+  if (manche && manche.type === 'dessin' && (s.phase === 'question' || s.phase === 'reponse')) {
+    v.dessinateur = s.dessinateur;
+    v.essais = s.essais;
+    v.indice = s.question.mot.replace(/[\p{L}\d]/gu, '_');
+    if (s.phase === 'reponse' || (j.id && j.id === s.dessinateur)) { v.mot = s.question.mot; v.change = s.question.change; }
+  }
   if (s.phase === 'question' || s.phase === 'reponse') {
     v.numero = s.numero;
     v.question = { texte: s.question.texte, options: s.question.options };
-    v.rep = j.rep && { choix: j.rep.choix, moi: j.rep.moi, autre: j.rep.autre };
+    v.rep = j.rep && { trouve: j.rep.trouve, choix: j.rep.choix, moi: j.rep.moi, autre: j.rep.autre };
     v.joue = j.id !== null && concerne(s, j);
     if (s.phase === 'question') { v.reste = Math.max(0, s.fin - Date.now()); v.duree = s.duree; }
     else {
       v.question.bonne = s.question.bonne; v.question.info = s.question.info;
-      v.reponses = s.joueurs.map(x => ({ id: x.id, ...(x.rep ? { choix: x.rep.choix, moi: x.rep.moi, autre: x.rep.autre } : {}) }));
+      v.reponses = s.joueurs.map(x => ({ id: x.id, ...(x.rep ? { trouve: x.rep.trouve, choix: x.rep.choix, moi: x.rep.moi, autre: x.rep.autre } : {}) }));
     }
   }
   return v;
@@ -289,12 +396,17 @@ const serveur = http.createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no' });
       res.write('retry: 1500\n\n');
       j.flux.add(res);
+      res.write('event: dessin\ndata: ' + JSON.stringify(s.dessin) + '\n\n');
       req.on('close', () => { j.flux.delete(res); diffuser(s); });
       return diffuser(s);
     }
     if (req.method === 'GET' && url.pathname === '/tv') {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
       return res.end(PAGE_TV);
+    }
+    if (req.method === 'GET' && url.pathname === '/toile.js') {
+      res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' });
+      return res.end(TOILE);
     }
     if (req.method === 'GET' && url.pathname === '/qr') {
       const { s } = trouver(url.searchParams.get('code'));
@@ -310,6 +422,7 @@ const serveur = http.createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no' });
       res.write('retry: 1500\n\n');
       s.ecrans.add(res);
+      res.write('event: dessin\ndata: ' + JSON.stringify(s.dessin) + '\n\n');
       req.on('close', () => s.ecrans.delete(res));
       return res.write('data: ' + JSON.stringify(vueTv(s)) + '\n\n');
     }
@@ -333,9 +446,9 @@ const serveur = http.createServer(async (req, res) => {
     if (req.method === 'POST' && url.pathname === '/action') {
       const b = await lireCorps(req);
       const { s, j } = trouver(b.code, String(b.cle || ''));
-      action(s, j, b);
-      diffuser(s);
-      return json(200, { ok: true });
+      const resultat = action(s, j, b);
+      if (resultat !== 'silence') diffuser(s);
+      return json(200, { ok: true, resultat });
     }
     json(404, { erreur: 'Page introuvable.' });
   } catch (e) {

@@ -48,11 +48,17 @@ h2{font-size:1.7rem;margin-bottom:.5rem}
 .duo p{margin-top:.4rem}.gris{color:var(--gris)}
 .salonqr{width:36vw;align-self:center}
 .emoji{font-size:9rem;line-height:1.1}
+.zone{flex:1;min-height:0;margin-top:2vh;text-align:center}
+.toile{height:100%;width:auto;max-width:100%;border-radius:1rem;background:#fff;display:inline-block}
+.indice{font-size:2.6rem;font-weight:800;letter-spacing:.22em;white-space:pre-wrap;word-wrap:break-word;line-height:1.25}
+.essai{font-size:1.5rem;padding:.25rem 0}.essai.oui{color:var(--vert);font-weight:700}
 </style>
 </head>
 <body>
 <div id="app"></div>
+<script src="/toile.js"></script>
 <script>
+var toile = Toile();
 var EQ = ['Jasmin', 'Harissa', 'Olivier', 'Makroud', 'Corail', 'Zellige'];
 var app = document.getElementById('app'), etat = null, flux = null, code = null, qr = '', finLocale = 0;
 function h(t) { return String(t).replace(/ (?=[?!:;»])/g, '\u00a0').replace(/« /g, '«\u00a0').replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
@@ -87,6 +93,8 @@ function brancher() {
     if (etat.reste != null) finLocale = Date.now() + etat.reste;
     dessiner();
   };
+  flux.addEventListener('dessin', function (e) { toile.tout(JSON.parse(e.data)); });
+  flux.addEventListener('trait', function (e) { toile.ajouter(JSON.parse(e.data)); });
   flux.onerror = function () {
     if (!flux || flux.readyState !== 2) return;
     flux = null;
@@ -116,7 +124,7 @@ function carteQr(titre) { return '<div class="carte qr"><b>' + titre + '</b>' + 
 function animateur() { var a = etat.joueurs.filter(function (j) { return j.id === etat.hote; })[0]; return a ? h(a.nom) : 'l’animateur'; }
 function haut() {
   var m = etat.manche;
-  return '<div class="haut"><span>' + m.emoji + ' ' + h(m.nom) + ', question ' + m.q + ' sur ' + m.nbq + '</span><span class="chrono" id="chrono"></span></div>';
+  return '<div class="haut"><span>' + m.emoji + ' ' + h(m.nom) + (m.type === 'dessin' ? ', dessin ' : ', question ') + m.q + ' sur ' + m.nbq + '</span><span class="chrono" id="chrono"></span></div>';
 }
 
 var ecrans = {
@@ -129,16 +137,22 @@ var ecrans = {
   },
   intro: function () {
     var m = etat.manche;
-    return '<div class="gauche"><div class="centre"><div class="emoji">' + m.emoji + '</div><p class="sous">Manche ' + m.no + ' sur ' + m.total + '</p><h1>' + h(m.nom) + '</h1><p class="sous">' + (m.type === 'quiz' ? 'Plus vous répondez vite, plus ça rapporte.' : 'Répondez pour vous, puis devinez le choix de votre moitié.') + '</p></div></div><div class="droite">' + carteQr('Scannez pour jouer') + '</div>';
+    return '<div class="gauche"><div class="centre"><div class="emoji">' + m.emoji + '</div><p class="sous">Manche ' + m.no + ' sur ' + m.total + '</p><h1>' + h(m.nom) + '</h1><p class="sous">' + (m.type === 'dessin' ? 'Chacun dessine à son tour sur son téléphone. Les autres tapent ce qu’ils voient.' : m.type === 'quiz' ? 'Plus vous répondez vite, plus ça rapporte.' : 'Répondez pour vous, puis devinez le choix de votre moitié.') + '</p></div></div><div class="droite">' + carteQr('Scannez pour jouer') + '</div>';
   },
   question: function () {
     var q = etat.question, m = etat.manche;
+    if (m.type === 'dessin') return '<div class="gauche">' + haut() + '<div class="barre"><i id="barre"></i></div><div class="zone" id="toile"></div></div><div class="droite">' + carteQr('Scannez pour répondre') +
+      '<div class="carte"><h2>' + nomDe(etat.dessinateur) + ' dessine</h2><div class="indice">' + h(etat.indice) + '</div>' + etat.essais.slice(-4).map(function (e) { return '<div class="essai ' + (e.trouve ? 'oui' : '') + '">' + nomDe(e.id) + (e.trouve ? ' a trouvé !' : ' : ' + h(e.texte)) + '</div>'; }).join('') + '</div></div>';
     var concernes = etat.joueurs.filter(function (j) { return m.type === 'quiz' || etat.joueurs.some(function (x) { return x !== j && x.equipe === j.equipe; }); });
     return '<div class="gauche">' + haut() + '<div class="barre"><i id="barre"></i></div><div class="carte question"><span>' + h(q.texte) + '</span></div><div class="options">' + q.options.map(function (o) { return '<div class="op">' + h(o) + '</div>'; }).join('') + '</div></div>' +
       '<div class="droite">' + carteQr('Scannez pour répondre') + '<div class="carte"><h2>Ont répondu</h2><div class="noms">' + concernes.map(function (j) { return '<span class="nom ' + (j.fini ? 'fait' : '') + '">' + (j.fini ? '✓ ' : '') + h(j.nom) + '</span>'; }).join('') + '</div></div></div>';
   },
   reponse: function () {
     var q = etat.question, m = etat.manche, c;
+    if (m.type === 'dessin') {
+      var ok = etat.reponses.filter(function (r) { return r.trouve; }).map(function (r) { return nomDe(r.id); });
+      return '<div class="gauche">' + haut() + '<h1 style="font-size:4.6rem">' + h(etat.mot) + '</h1><p class="info">' + (ok.length ? 'Trouvé par ' + ok.join(', ') + '.' : 'Personne n’a trouvé !') + ' Dessin de ' + nomDe(etat.dessinateur) + '.</p><div class="zone" id="toile"></div></div><div class="droite">' + tableau('Classement') + '</div>';
+    }
     function nom(id) { return h(etat.joueurs.filter(function (j) { return j.id === id; })[0].nom); }
     if (m.type === 'quiz') {
       var rien = etat.reponses.filter(function (r) { return r.choix == null; }).map(function (r) { return nom(r.id); });
@@ -163,7 +177,12 @@ var ecrans = {
     return '<div class="gauche"><div class="centre"><div class="emoji">🏆</div><p class="sous">' + (g.length > 1 ? 'Égalité entre' : 'Le couple gagnant') + '</p><h1>' + g.map(function (e) { return e.nom; }).join(' et ') + '</h1><p class="sous">' + g.map(function (e) { return noms(e.js); }).join(' / ') + '</p></div></div><div class="droite" style="justify-content:center;width:32vw">' + tableau('Classement final') + '</div>';
   }
 };
-function dessiner() { app.innerHTML = ecrans[etat.phase](); tic(); }
+function nomDe(id) { var j = etat.joueurs.filter(function (x) { return x.id === id; })[0]; return j ? h(j.nom) : ''; }
+function dessiner() {
+  app.innerHTML = ecrans[etat.phase]();
+  var z = document.getElementById('toile'); if (z) z.appendChild(toile.el);
+  tic();
+}
 function tic() {
   var b = document.getElementById('barre'), c = document.getElementById('chrono');
   if (!etat || etat.phase !== 'question' || !b) return;

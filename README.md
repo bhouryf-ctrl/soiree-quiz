@@ -19,7 +19,7 @@ Sans Blueprint : **New > Web Service**, commande de build `npm install`, command
 Le QR code reste affiché avec chaque question. Un seul scan suffit pour toute la soirée ; si un téléphone se perd, il suffit de rescanner.
 Si le navigateur de la télé pose problème, branchez un ordinateur en HDMI et ouvrez la même adresse `/tv`.
 
-Temps pour répondre : 20 secondes (45 pour la manche couple). Pour changer, ajoutez `TEMPS_QUIZ` ou `TEMPS_COUPLE` dans les variables d'environnement Render.
+Temps pour répondre : 20 secondes (45 pour la manche couple, 80 pour un dessin). Pour changer, ajoutez `TEMPS_QUIZ`, `TEMPS_COUPLE` ou `TEMPS_DESSIN` dans les variables d'environnement Render.
 
 ## Bon à savoir
 
@@ -29,7 +29,7 @@ Temps pour répondre : 20 secondes (45 pour la manche couple). Pour changer, ajo
 
 ## Ajouter des questions
 
-Tout est dans `questions.js`. La bonne réponse s'écrit toujours en premier, le jeu mélange l'ordre.
+Tout est dans `questions.js`. La bonne réponse s'écrit toujours en premier, le jeu mélange l'ordre. Les mots à dessiner sont à la fin du même fichier.
 
 ## Essayer sur son ordinateur
 

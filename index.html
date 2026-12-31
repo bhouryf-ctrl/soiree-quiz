@@ -52,6 +52,15 @@ button:disabled{cursor:default}
 .rang .p{font-weight:800;font-size:19px;font-variant-numeric:tabular-nums;text-align:right}.rang .p small{display:block;color:var(--vert);font-size:14px}
 .emoji{font-size:64px;line-height:1;text-align:center;margin-bottom:10px}
 .bas{margin-top:auto;padding-top:6px}
+.toile{display:block;width:100%;height:auto;border-radius:10px;background:#fff}
+.toile.actif{touch-action:none;cursor:crosshair}
+.outils{display:flex;justify-content:space-between;gap:6px;margin-top:10px}
+.coul{flex:1;height:44px;border:3px solid #fff;border-radius:10px;background:var(--c)}
+.coul.on{box-shadow:0 0 0 3px var(--or,#f2b632)}
+.outil{flex:1;padding:11px 6px;background:var(--chaux);font-weight:600;font-size:16px}.outil.on{background:#f2b632}
+.mot{font-size:30px;font-weight:800;text-align:center;line-height:1.15}
+.indice{font-size:24px;font-weight:800;letter-spacing:.2em;text-align:center;white-space:pre-wrap;overflow-wrap:anywhere}
+.essais{color:#fff;margin-top:10px;min-height:24px}.essais b{color:#f2b632}
 #msg{position:fixed;left:16px;right:16px;bottom:24px;max-width:488px;margin:auto;background:var(--encre);color:#fff;padding:14px 16px;border-radius:10px;text-align:center;opacity:0;transition:opacity .2s;pointer-events:none}
 #msg.vu{opacity:1}
 </style>
@@ -59,7 +68,9 @@ button:disabled{cursor:default}
 <body>
 <main id="app"></main>
 <div id="msg" role="status"></div>
+<script src="/toile.js"></script>
 <script>
+const toile = Toile();
 const EQ = ['Jasmin', 'Harissa', 'Olivier', 'Makroud', 'Corail', 'Zellige'];
 const app = document.getElementById('app');
 const h = t => String(t).replace(/ (?=[?!:;»])/g, '\u00a0').replace(/« /g, '«\u00a0').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -99,6 +110,8 @@ function brancher() {
     dessiner();
   };
   flux.addEventListener('sorti', () => quitter("L'animateur vous a retiré de la partie."));
+  flux.addEventListener('dessin', e => toile.tout(JSON.parse(e.data)));
+  flux.addEventListener('trait', e => toile.ajouter(JSON.parse(e.data)));
   flux.onerror = () => {
     // Refus définitif (partie disparue) : le navigateur ne réessaie pas tout seul.
     if (flux && flux.readyState === 2) {
@@ -144,7 +157,13 @@ const boutonSuite = (txt) => etat.commande ? `<button class="gros" data-a="suiva
 
 function dessiner() {
   const y = scrollY;
+  // Pendant un dessin, on ne reconstruit pas la page : ni le crayon ni le clavier ne doivent être interrompus.
+  const cle = etat.phase === 'question' && etat.manche.type === 'dessin' ? etat.etape + (etat.mot || '') + !!(etat.rep && etat.rep.trouve) : null;
+  if (cle && cle === dessiner.cle) { document.getElementById('essais').innerHTML = essaisHtml(); return; }
+  dessiner.cle = cle;
   app.innerHTML = ({ salon, intro, question, reponse, fin })[etat.phase]();
+  const z = document.getElementById('toile');
+  if (z) { z.appendChild(toile.el); toile.el.classList.toggle('actif', !!cle && etat.dessinateur === etat.moi); }
   if (dessiner.e === etat.etape) scrollTo(0, y); else scrollTo(0, 0);
   dessiner.e = etat.etape; tic();
 }
@@ -155,18 +174,33 @@ function salon() {
   return `<section class="porte"><p class="c gris" style="margin:0">Code de la partie</p><div class="codegrand">${etat.code}</div><button class="gros clair" data-a="partager">Envoyer le lien aux amis</button></section>
   <section class="panneau"><h2>Les couples (${etat.joueurs.length} joueur${etat.joueurs.length > 1 ? 's' : ''})</h2>${equipesHtml(etat.joueurs, moi.equipe)}
   ${etat.commande && etat.joueurs.length > 1 ? '<p class="gris" style="margin:14px 0 6px">Retirer un joueur</p><div class="puces">' + etat.joueurs.filter(j => j.id !== etat.moi).map(j => `<button class="puce" data-sortir="${j.id}">${h(j.nom)} ✕</button>`).join('') + '</div>' : ''}</section>
-  <section class="panneau"><h2>Les manches</h2><div class="puces">${etat.themes.map(t => `<button class="puce ${r.themes.includes(t.id) ? 'on' : ''}" aria-pressed="${r.themes.includes(t.id)}" data-theme="${t.id}" ${b}>${t.emoji} ${h(t.nom)}</button>`).join('')}<button class="puce ${r.couple ? 'on' : ''}" aria-pressed="${r.couple}" data-a="couple" ${b}>💞 Connais-tu ton couple ?</button></div>
+  <section class="panneau"><h2>Les manches</h2><div class="puces">${etat.themes.map(t => `<button class="puce ${r.themes.includes(t.id) ? 'on' : ''}" aria-pressed="${r.themes.includes(t.id)}" data-theme="${t.id}" ${b}>${t.emoji} ${h(t.nom)}</button>`).join('')}<button class="puce ${r.couple ? 'on' : ''}" aria-pressed="${r.couple}" data-a="couple" ${b}>💞 Connais-tu ton couple ?</button><button class="puce ${r.dessin ? 'on' : ''}" aria-pressed="${r.dessin}" data-a="dessin" ${b}>🎨 Dessiner, c’est gagner</button></div>
   <h2 style="margin-top:18px">Questions par manche</h2><div class="puces">${[3, 5, 8].map(n => `<button class="puce ${r.nb === n ? 'on' : ''}" aria-pressed="${r.nb === n}" data-nb="${n}" ${b}>${n}</button>`).join('')}</div>
   ${seuls.length ? `<p class="gris" style="margin:16px 0 0">Il manque quelqu’un chez ${seuls.map(e => e.nom).join(', ')}.</p>` : ''}</section>
   <div class="bas">${etat.commande ? '<button class="gros" data-a="demarrer">Commencer la partie</button>' : '<p class="c blanc" style="margin:18px 0 0">L’animateur va lancer la partie.</p>'}<button class="lien blanc" data-a="quitter">Quitter</button></div>`;
 }
 function intro() {
   const m = etat.manche;
-  return `<section class="porte"><div class="emoji">${m.emoji}</div><p class="c gris" style="margin:0">Manche ${m.no} sur ${m.total}</p><h1>${h(m.nom)}</h1><p class="c" style="margin:10px 0 0">${m.type === 'quiz' ? `${m.nbq} questions. Plus vous répondez vite, plus ça rapporte.` : `${m.nbq} questions. Répondez pour vous, puis devinez ce que votre moitié a choisi. Interdit de regarder son écran !`}</p></section>
+  return `<section class="porte"><div class="emoji">${m.emoji}</div><p class="c gris" style="margin:0">Manche ${m.no} sur ${m.total}</p><h1>${h(m.nom)}</h1><p class="c" style="margin:10px 0 0">${m.type === 'dessin' ? `${m.nbq} dessins. Chacun dessine à son tour sur son téléphone, les autres tapent ce qu’ils voient. Sans parler ni écrire de lettres !` : m.type === 'quiz' ? `${m.nbq} questions. Plus vous répondez vite, plus ça rapporte.` : `${m.nbq} questions. Répondez pour vous, puis devinez ce que votre moitié a choisi. Interdit de regarder son écran !`}</p></section>
   ${m.no > 1 ? `<section class="panneau"><h2>Classement</h2>${tableau()}</section>` : ''}<div class="bas">${boutonSuite('C’est parti')}</div>`;
 }
 const entete = () => `<div class="haut"><span>${etat.manche.emoji} ${h(etat.manche.nom)}</span><span>${etat.manche.q}/${etat.manche.nbq}</span></div>`;
+const nomDe = id => h((etat.joueurs.find(j => j.id === id) || { nom: '' }).nom);
+const essaisHtml = () => etat.essais.slice(-4).map(e => `<div>${e.trouve ? `<b>${nomDe(e.id)} a trouvé !</b>` : `${nomDe(e.id)} : ${h(e.texte)}`}</div>`).join('');
+const COULEURS = ['#12283d', '#c8341f', '#0b6fc2', '#22773f', '#f2b632', '#96562a'];
+let crayon = COULEURS[0], gomme = false;
+function outilsHtml() {
+  return `<div class="outils">${COULEURS.map(c => `<button class="coul ${!gomme && crayon === c ? 'on' : ''}" style="--c:${c}" data-coul="${c}" aria-label="Couleur ${c}"></button>`).join('')}</div>
+  <div class="outils"><button class="outil ${gomme ? 'on' : ''}" data-a="gomme">Gomme</button><button class="outil" data-a="annuler">Annuler</button><button class="outil" data-a="effacer">Tout effacer</button></div>`;
+}
+function questionDessin() {
+  const c = entete() + '<div class="barre"><i id="barre"></i></div>';
+  if (etat.dessinateur === etat.moi) return c + `<section class="panneau" style="padding:12px"><p class="c gris" style="margin:0">À vous de dessiner</p><div class="mot">${h(etat.mot)}</div>${etat.change ? '' : '<button class="lien" style="padding:6px" data-a="autremot">Changer de mot</button>'}</section><div id="toile" style="margin-top:10px"></div><div id="outils">${outilsHtml()}</div><div class="essais" id="essais">${essaisHtml()}</div>`;
+  const ok = etat.rep && etat.rep.trouve;
+  return c + `<section class="panneau"><p class="c gris" style="margin:0 0 4px">${nomDe(etat.dessinateur)} dessine</p>${ok ? '<div class="mot">Trouvé ! Chut…</div>' : `<div class="indice">${h(etat.indice)}</div><input id="essai" maxlength="40" autocomplete="off" autocorrect="off" enterkeyhint="send" placeholder="Votre réponse" aria-label="Votre réponse" style="margin-top:10px"><button class="gros" style="margin-top:10px" data-a="deviner">Envoyer</button>`}</section><div class="essais" id="essais">${essaisHtml()}</div><div id="toile" style="margin-top:10px"></div>`;
+}
 function question() {
+  if (etat.manche.type === 'dessin') return questionDessin();
   const q = etat.question, m = etat.manche;
   const att = etat.joueurs.filter(j => j.la && !j.fini && (m.type === 'quiz' || etat.joueurs.some(x => x !== j && x.equipe === j.equipe))).map(j => h(j.nom));
   const attente = `<p class="c blanc" style="margin:16px 0 0">On attend ${att.join(', ')}</p>`;
@@ -185,8 +219,11 @@ function question() {
 function reponse() {
   const q = etat.question, m = etat.manche, moi = etat.joueurs.find(j => j.id === etat.moi);
   const nom = id => h(etat.joueurs.find(j => j.id === id).nom);
-  let c = entete() + `<section class="panneau"><p class="q">${h(q.texte)}</p></section>`;
-  if (m.type === 'quiz') {
+  let c = entete() + `<section class="panneau"><p class="q">${h(m.type === 'dessin' ? etat.mot : q.texte)}</p></section>`;
+  if (m.type === 'dessin') {
+    const ok = etat.reponses.filter(r => r.trouve).map(r => nom(r.id));
+    c += `<div id="toile" style="margin-top:10px"></div><p class="c blanc" style="margin:14px 0 0"><b style="font-size:20px">${moi.gain ? `Bien joué, +${fmt(moi.gain)}` : 'Pas de point cette fois'}</b><br>${ok.length ? 'Trouvé par ' + ok.join(', ') : 'Personne n’a trouvé !'}</p>`;
+  } else if (m.type === 'quiz') {
     c += `<div class="options">${q.options.map((o, i) => `<div class="op ${i === q.bonne ? 'ok' : etat.rep && etat.rep.choix === i ? 'ko' : 'passe'}"><span>${i === q.bonne ? '✓ ' : ''}${h(o)}</span><small>${etat.reponses.filter(r => r.choix === i).map(r => nom(r.id)).join(', ')}</small></div>`).join('')}</div>
     <p class="c blanc" style="margin:16px 0 0;font-size:20px;font-weight:700">${moi.gain ? `Bien joué, +${fmt(moi.gain)}` : etat.rep ? 'Raté !' : 'Trop tard !'}</p>${q.info ? `<p class="c blanc" style="margin:4px 0 0">${h(q.info)}</p>` : ''}`;
   } else {
@@ -197,7 +234,7 @@ function reponse() {
     }).join('')}</section>`).join('');
   }
   const derniere = m.q === m.nbq;
-  return c + `<section class="panneau"><h2>Classement</h2>${tableau()}</section><div class="bas">${boutonSuite(!derniere ? 'Question suivante' : m.no < m.total ? 'Manche suivante' : 'Voir les gagnants')}</div>`;
+  return c + `<section class="panneau"><h2>Classement</h2>${tableau()}</section><div class="bas">${boutonSuite(!derniere ? (m.type === 'dessin' ? 'Dessin suivant' : 'Question suivante') : m.no < m.total ? 'Manche suivante' : 'Voir les gagnants')}</div>`;
 }
 function fin() {
   const t = classement(), g = t.filter(e => e.r === 1);
@@ -211,6 +248,42 @@ function tic() {
 setInterval(tic, 100);
 setInterval(() => { if (acces) fetch('/sante').catch(() => {}); }, 240000); // évite la mise en veille pendant la soirée
 
+/* ---------- Dessin ---------- */
+let trait = null, tampon = [], file = Promise.resolve();
+const poster = a => { const n = etat.numero; file = file.then(() => appel('/action', { ...acces, numero: n, ...a })).catch(e => dire(e.message)); return file; };
+function vider() {
+  if (!trait || !tampon.length) return;
+  poster({ type: 'trait', id: trait.id, c: trait.c, w: trait.w, p: tampon.splice(0, 200) });
+}
+setInterval(vider, 90);
+const peutDessiner = () => etat && etat.phase === 'question' && etat.manche.type === 'dessin' && etat.dessinateur === etat.moi;
+function point(e) {
+  const r = toile.el.getBoundingClientRect(), b = (v, m) => Math.max(0, Math.min(m, Math.round(v)));
+  return [b((e.clientX - r.left) / r.width * 1000, 1000), b((e.clientY - r.top) / r.height * 750, 750)];
+}
+toile.el.addEventListener('pointerdown', e => {
+  if (!peutDessiner() || trait) return;
+  e.preventDefault(); try { toile.el.setPointerCapture(e.pointerId); } catch {}
+  trait = { id: Date.now(), doigt: e.pointerId, c: gomme ? '#ffffff' : crayon, w: gomme ? 60 : 10, d: point(e) };
+  tampon.push(...trait.d); toile.ajouter({ ...trait, p: trait.d });
+});
+toile.el.addEventListener('pointermove', e => {
+  if (!trait || e.pointerId !== trait.doigt) return;
+  const p = point(e); if (Math.abs(p[0] - trait.d[0]) + Math.abs(p[1] - trait.d[1]) < 4) return;
+  trait.d = p; tampon.push(...p); toile.ajouter({ ...trait, p });
+});
+const lever = e => { if (!trait || e.pointerId !== trait.doigt) return; while (tampon.length) vider(); trait = null; };
+toile.el.addEventListener('pointerup', lever); toile.el.addEventListener('pointercancel', lever);
+async function deviner() {
+  const i = document.getElementById('essai'), texte = i.value.trim();
+  if (!texte) return;
+  i.value = ''; i.focus();
+  try {
+    const r = await appel('/action', { ...acces, type: 'deviner', numero: etat.numero, texte });
+    if (r.resultat === 'presque') dire('Presque !');
+  } catch (e) { i.value = texte; dire(e.message); }
+}
+
 /* ---------- Appuis ---------- */
 app.addEventListener('input', e => { if (e.target.id === 'nom') accueil.nom = e.target.value; if (e.target.id === 'code') accueil.code = e.target.value; });
 app.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('input')) app.querySelector('.gros').click(); });
@@ -218,6 +291,7 @@ app.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b || b.disabled) return;
   const d = b.dataset;
   if (d.eq != null) { if (etat) agir({ type: 'equipe', equipe: +d.eq }); else { accueil.equipe = +d.eq; dessinerAccueil(); } return; }
+  if (d.coul) { crayon = d.coul; gomme = false; document.getElementById('outils').innerHTML = outilsHtml(); return; }
   if (d.sortir) return agir({ type: 'retirer', id: d.sortir });
   if (d.theme) { const t = etat.reglages.themes; return agir({ type: 'reglages', themes: t.includes(d.theme) ? t.filter(x => x !== d.theme) : [...t, d.theme] }); }
   if (d.nb) return agir({ type: 'reglages', nb: +d.nb });
@@ -248,6 +322,12 @@ app.addEventListener('click', async e => {
       break;
     }
     case 'couple': agir({ type: 'reglages', couple: !etat.reglages.couple }); break;
+    case 'dessin': agir({ type: 'reglages', dessin: !etat.reglages.dessin }); break;
+    case 'gomme': gomme = !gomme; document.getElementById('outils').innerHTML = outilsHtml(); break;
+    case 'annuler': toile.annuler(); poster({ type: 'annuler' }); break;
+    case 'effacer': toile.tout([]); poster({ type: 'effacer' }); break;
+    case 'autremot': b.disabled = true; poster({ type: 'autremot' }); break;
+    case 'deviner': deviner(); break;
     case 'demarrer': agir({ type: 'demarrer' }); break;
     case 'suivant': b.disabled = true; await agir({ type: 'suivant', depuis: etat.etape }); b.disabled = false; break;
     case 'quitter': agir({ type: 'partir' }); quitter(); break;
