@@ -86,13 +86,12 @@ function motsADessiner(s, nb) {
 const partenaire = (s, j) => s.joueurs.find(x => x.equipe === j.equipe && x !== j);
 const coupleComplet = s => s.joueurs.some(j => partenaire(s, j));
 
-function demarrer(s) {
-  const r = s.reglages;
+function demarrer(s, r = s.reglages) {
   s.manches = r.themes.map(t => ({ type: 'quiz', nom: THEMES[t].nom, emoji: THEMES[t].emoji, questions: tirer(s, t, THEMES[t].questions, r.nb) }));
   if (r.couple && coupleComplet(s)) {
     s.manches.push({ type: 'couple', nom: 'Connais-tu ton couple ?', emoji: '💞', questions: tirer(s, 'couple', COUPLE, Math.max(r.nb, 4)) });
   }
-  if (r.dessin && s.joueurs.length > 1) {
+  if (r.dessin) {
     // Un tour par joueur : chacun dessine une fois.
     s.manches.push({ type: 'dessin', nom: 'Dessiner, c’est gagner', emoji: '🎨', questions: motsADessiner(s, Math.min(12, s.joueurs.length)) });
   }
@@ -268,6 +267,18 @@ function action(s, j, a) {
       j.flux.clear();
       if (s.phase === 'salon') s.joueurs = s.joueurs.filter(y => y !== j);
       if (!s.joueurs.some(y => y.id === s.hote)) s.hote = s.joueurs.length ? s.joueurs[0].id : null;
+      return;
+    case 'essaidessin': estHote(); if (s.phase === 'salon') demarrer(s, { themes: [], nb: 3, couple: false, dessin: true }); return;
+    case 'passer':
+      if (s.phase !== 'question' || a.numero !== s.numero || s.manches[s.m].type !== 'dessin') return;
+      if (j.id !== s.dessinateur) estHote();
+      corriger(s);
+      return;
+    case 'arreter':
+      estHote();
+      clearTimeout(s.timer);
+      s.phase = 'salon';
+      s.joueurs.forEach(x => { x.points = 0; x.gain = 0; x.rep = null; });
       return;
     case 'demarrer': estHote(); if (s.phase === 'salon') demarrer(s); return;
     case 'suivant':

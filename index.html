@@ -160,7 +160,7 @@ function classement() {
   return t;
 }
 const tableau = () => classement().map(e => `<div class="rang" style="--t:var(--e${e.i})"><div class="n">${e.r}</div><div><b>${e.nom}</b><span>${e.js.map(j => h(j.nom)).join(' et ')}</span></div><div class="p">${fmt(e.p)}${e.g ? `<small>+${fmt(e.g)}</small>` : ''}</div></div>`).join('');
-const boutonSuite = (txt) => etat.commande ? `<button class="gros" data-a="suivant">${txt}</button>` : '<p class="c blanc" style="margin:18px 0 0">L’animateur lance la suite.</p>';
+const boutonSuite = (txt) => etat.commande ? `<button class="gros" data-a="suivant">${txt}</button><button class="lien blanc" data-a="arreter">Arrêter et revenir au choix des manches</button>` : '<p class="c blanc" style="margin:18px 0 0">L’animateur lance la suite.</p>';
 
 function dessiner() {
   const y = scrollY;
@@ -183,6 +183,7 @@ function salon() {
   ${etat.commande && etat.joueurs.length > 1 ? '<p class="gris" style="margin:14px 0 6px">Retirer un joueur</p><div class="puces">' + etat.joueurs.filter(j => j.id !== etat.moi).map(j => `<button class="puce" data-sortir="${j.id}">${h(j.nom)} ✕</button>`).join('') + '</div>' : ''}</section>
   <section class="panneau"><h2>Les manches</h2><div class="puces">${etat.themes.map(t => `<button class="puce ${r.themes.includes(t.id) ? 'on' : ''}" aria-pressed="${r.themes.includes(t.id)}" data-theme="${t.id}" ${b}>${t.emoji} ${h(t.nom)}</button>`).join('')}<button class="puce ${r.couple ? 'on' : ''}" aria-pressed="${r.couple}" data-a="couple" ${b}>💞 Connais-tu ton couple ?</button><button class="puce ${r.dessin ? 'on' : ''}" aria-pressed="${r.dessin}" data-a="dessin" ${b}>🎨 Dessiner, c’est gagner</button></div>
   <h2 style="margin-top:18px">Questions par manche</h2><div class="puces">${[3, 5, 8].map(n => `<button class="puce ${r.nb === n ? 'on' : ''}" aria-pressed="${r.nb === n}" data-nb="${n}" ${b}>${n}</button>`).join('')}</div>
+  ${etat.commande ? '<button class="gros clair" data-a="essaidessin">🎨 Jouer seulement au dessin</button>' : ''}
   ${seuls.length ? `<p class="gris" style="margin:16px 0 0">Il manque quelqu’un chez ${seuls.map(e => e.nom).join(', ')}.</p>` : ''}</section>
   <div class="bas">${etat.commande ? '<button class="gros" data-a="demarrer">Commencer la partie</button>' : '<p class="c blanc" style="margin:18px 0 0">L’animateur va lancer la partie.</p>'}<button class="lien blanc" data-a="quitter">Quitter</button></div>`;
 }
@@ -207,7 +208,7 @@ function outilsHtml() {
 }
 function questionDessin() {
   const c = entete() + '<div class="barre"><i id="barre"></i></div>';
-  if (etat.dessinateur === etat.moi) return c + `<section class="panneau" style="padding:12px"><p class="c gris" style="margin:0">À vous de dessiner</p><div class="c"><span class="langue ${etat.langue}">${LANGUE[etat.langue]}</span></div><div class="mot">${h(etat.mot)}</div>${etat.sens ? `<p class="c gris" style="margin:0">${h(etat.ar)}, ${h(etat.sens)}</p>` : ''}${etat.change ? '' : '<button class="lien" style="padding:6px" data-a="autremot">Changer de mot</button>'}</section><div id="toile" style="margin-top:10px"></div><div id="outils">${outilsHtml()}</div><div class="essais" id="essais">${essaisHtml()}</div>`;
+  if (etat.dessinateur === etat.moi) return c + `<section class="panneau" style="padding:12px"><p class="c gris" style="margin:0">À vous de dessiner</p><div class="c"><span class="langue ${etat.langue}">${LANGUE[etat.langue]}</span></div><div class="mot">${h(etat.mot)}</div>${etat.sens ? `<p class="c gris" style="margin:0">${h(etat.ar)}, ${h(etat.sens)}</p>` : ''}${etat.change ? '' : '<button class="lien" style="padding:6px" data-a="autremot">Changer de mot</button>'}</section><div id="toile" style="margin-top:10px"></div><div id="outils">${outilsHtml()}</div><button class="lien blanc" data-a="passer">Terminer ce dessin</button><div class="essais" id="essais">${essaisHtml()}</div>`;
   const clavier = Array.from('ABCDEFGHIJKLMNOPQRSTUVWXYZ', l => { const v = etat.lettres[l]; return `<button data-lettre="${l}" class="${v == null ? '' : v ? 'bon' : 'faux'}" ${v == null ? '' : 'disabled'}>${l}</button>`; }).join('');
   return c + `<section class="panneau" style="padding:14px"><p class="c gris" style="margin:0 0 6px">${nomDe(etat.dessinateur)} dessine <span class="langue ${etat.langue}">${LANGUE[etat.langue]}</span></p><div class="indice" id="indice">${h(etat.indice)}</div><div class="clavier">${clavier}</div><div class="ligne"><input id="essai" maxlength="40" autocomplete="off" autocorrect="off" enterkeyhint="send" placeholder="Le mot entier" aria-label="Le mot entier"><button class="gros" data-a="deviner">OK</button></div></section><div class="essais" id="essais">${essaisHtml()}</div><div id="toile" style="margin-top:10px"></div>`;
 }
@@ -336,6 +337,9 @@ app.addEventListener('click', async e => {
     }
     case 'couple': agir({ type: 'reglages', couple: !etat.reglages.couple }); break;
     case 'dessin': agir({ type: 'reglages', dessin: !etat.reglages.dessin }); break;
+    case 'essaidessin': agir({ type: 'essaidessin' }); break;
+    case 'passer': b.disabled = true; agir({ type: 'passer', numero: etat.numero }); break;
+    case 'arreter': if (confirm('Arrêter la partie ? Les points seront perdus.')) agir({ type: 'arreter' }); break;
     case 'gomme': gomme = !gomme; document.getElementById('outils').innerHTML = outilsHtml(); break;
     case 'annuler': toile.annuler(); poster({ type: 'annuler' }); break;
     case 'effacer': toile.tout([]); poster({ type: 'effacer' }); break;
