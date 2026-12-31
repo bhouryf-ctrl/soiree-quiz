@@ -29,7 +29,7 @@ Temps pour répondre : 20 secondes (45 pour la manche couple, 90 pour un dessin)
 
 ## Ajouter des questions
 
-Tout est dans `questions.js`. La bonne réponse s'écrit toujours en premier, le jeu mélange l'ordre. Les mots à dessiner sont à la fin du même fichier.
+Les questions faciles sont dans `questions.js`, les difficiles dans `questions-difficiles.js`. La bonne réponse s'écrit toujours en premier, le jeu mélange l'ordre. Les mots à dessiner sont à la fin du même fichier.
 
 ## Essayer sur son ordinateur
 

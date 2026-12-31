@@ -182,6 +182,7 @@ function salon() {
   <section class="panneau"><h2>Les couples (${etat.joueurs.length} joueur${etat.joueurs.length > 1 ? 's' : ''})</h2>${equipesHtml(etat.joueurs, moi.equipe)}
   ${etat.commande && etat.joueurs.length > 1 ? '<p class="gris" style="margin:14px 0 6px">Retirer un joueur</p><div class="puces">' + etat.joueurs.filter(j => j.id !== etat.moi).map(j => `<button class="puce" data-sortir="${j.id}">${h(j.nom)} ✕</button>`).join('') + '</div>' : ''}</section>
   <section class="panneau"><h2>Les manches</h2><div class="puces">${etat.themes.map(t => `<button class="puce ${r.themes.includes(t.id) ? 'on' : ''}" aria-pressed="${r.themes.includes(t.id)}" data-theme="${t.id}" ${b}>${t.emoji} ${h(t.nom)}</button>`).join('')}<button class="puce ${r.couple ? 'on' : ''}" aria-pressed="${r.couple}" data-a="couple" ${b}>💞 Connais-tu ton couple ?</button><button class="puce ${r.dessin ? 'on' : ''}" aria-pressed="${r.dessin}" data-a="dessin" ${b}>🎨 Dessiner, c’est gagner</button></div>
+  <h2 style="margin-top:18px">Niveau</h2><div class="puces">${[['facile', 'Facile'], ['mixte', 'Mélangé'], ['difficile', 'Difficile']].map(([n, t]) => `<button class="puce ${r.niveau === n ? 'on' : ''}" aria-pressed="${r.niveau === n}" data-niveau="${n}" ${b}>${t}</button>`).join('')}</div>
   <h2 style="margin-top:18px">Questions par manche</h2><div class="puces">${[3, 5, 8].map(n => `<button class="puce ${r.nb === n ? 'on' : ''}" aria-pressed="${r.nb === n}" data-nb="${n}" ${b}>${n}</button>`).join('')}</div>
   ${etat.commande ? '<button class="gros clair" data-a="essaidessin">🎨 Jouer seulement au dessin</button>' : ''}
   ${seuls.length ? `<p class="gris" style="margin:16px 0 0">Il manque quelqu’un chez ${seuls.map(e => e.nom).join(', ')}.</p>` : ''}</section>
@@ -308,6 +309,7 @@ app.addEventListener('click', async e => {
   if (d.coul) { crayon = d.coul; gomme = false; document.getElementById('outils').innerHTML = outilsHtml(); return; }
   if (d.sortir) return agir({ type: 'retirer', id: d.sortir });
   if (d.theme) { const t = etat.reglages.themes; return agir({ type: 'reglages', themes: t.includes(d.theme) ? t.filter(x => x !== d.theme) : [...t, d.theme] }); }
+  if (d.niveau) return agir({ type: 'reglages', niveau: d.niveau });
   if (d.nb) return agir({ type: 'reglages', nb: +d.nb });
   for (const cle of ['choix', 'moi', 'autre']) if (d[cle] != null) {
     sel[cle] = +d[cle]; dessiner();

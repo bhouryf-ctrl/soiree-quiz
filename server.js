@@ -5,6 +5,7 @@ const path = require('path');
 const crypto = require('crypto');
 const qrcode = require('qrcode-generator');
 const { THEMES, COUPLE, MOTS, MOTS_TN } = require('./questions.js');
+const DIFFICILES = require('./questions-difficiles.js');
 
 const PORT = process.env.PORT || 3000;
 const T_QUIZ = Number(process.env.TEMPS_QUIZ || 20) * 1000;
@@ -39,7 +40,7 @@ function creerSalle() {
   if (salles.size >= 300) throw erreur('Trop de parties en cours, réessayez plus tard.');
   const s = {
     code: nouveauCode(), joueurs: [], ecrans: new Set(), hote: null, phase: 'salon',
-    reglages: { themes: Object.keys(THEMES), nb: 3, couple: true, dessin: true },
+    reglages: { themes: Object.keys(THEMES), nb: 3, niveau: 'mixte', couple: true, dessin: true },
     vues: {}, manches: [], m: -1, q: -1, question: null, dessin: [], dessinateur: null, essais: [], timer: null, fin: 0, numero: 0, vu: Date.now(),
   };
   salles.set(s.code, s);
@@ -86,8 +87,14 @@ function motsADessiner(s, nb) {
 const partenaire = (s, j) => s.joueurs.find(x => x.equipe === j.equipe && x !== j);
 const coupleComplet = s => s.joueurs.some(j => partenaire(s, j));
 
+// Mélangé : on commence par une ou plusieurs questions faciles, puis surtout des difficiles.
+function questionsDuTheme(s, t, nb, niveau) {
+  const faciles = { facile: nb, mixte: Math.floor(nb / 3), difficile: 0 }[niveau];
+  return [...tirer(s, t, THEMES[t].questions, faciles), ...tirer(s, t + '+', DIFFICILES[t], nb - faciles)];
+}
+
 function demarrer(s, r = s.reglages) {
-  s.manches = r.themes.map(t => ({ type: 'quiz', nom: THEMES[t].nom, emoji: THEMES[t].emoji, questions: tirer(s, t, THEMES[t].questions, r.nb) }));
+  s.manches = r.themes.map(t => ({ type: 'quiz', nom: THEMES[t].nom, emoji: THEMES[t].emoji, questions: questionsDuTheme(s, t, r.nb, r.niveau) }));
   if (r.couple && coupleComplet(s)) {
     s.manches.push({ type: 'couple', nom: 'Connais-tu ton couple ?', emoji: '💞', questions: tirer(s, 'couple', COUPLE, Math.max(r.nb, 4)) });
   }
@@ -243,6 +250,7 @@ function action(s, j, a) {
       const r = s.reglages;
       if (Array.isArray(a.themes)) r.themes = Object.keys(THEMES).filter(t => a.themes.includes(t));
       if ([3, 5, 8].includes(a.nb)) r.nb = a.nb;
+      if (['facile', 'mixte', 'difficile'].includes(a.niveau)) r.niveau = a.niveau;
       if (typeof a.couple === 'boolean') r.couple = a.couple;
       if (typeof a.dessin === 'boolean') r.dessin = a.dessin;
       return;
